@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { connection } from 'next/server';
 import { NavLinks } from '@/components/NavLinks';
+import { ActionPopover } from '@/components/ActionPopover';
 import { AutoSubmitSelect } from '@/components/AutoSubmit';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { Avatar, Icon } from '@/components/ui';
@@ -54,6 +55,9 @@ export default async function CrmLayout({ children }: { children: React.ReactNod
     + tasks.filter(t => t.assignee === me && (t.status === 'Open' || t.status === 'In progress') && t.due_on && t.due_on <= today).length;
   const upcoming = events.filter(e => !['Closed', 'Skipped'].includes(e.status) && (!e.ends_on || e.ends_on >= today)).length;
   const outreach = can(session, 'outreach.read');
+  const canAddLead = can(session, 'opp.create');
+  const canAddOutreach = can(session, 'outreach.edit');
+  const canAddTask = can(session, 'tasks.create');
   // Quiet menu: numbers only where someone has to act, never the size of the whole pipeline.
   const focusN = focusLeads(leads).top.length;
   const approvals = leads.filter(l => l.approval_status === 'Pending' && isOpen(l)).length;
@@ -125,18 +129,22 @@ export default async function CrmLayout({ children }: { children: React.ReactNod
             <input id="q" name="q" type="search" placeholder="Search leads, organisations, people…" autoComplete="off" />
             <input type="hidden" name="show" value="all" />
           </form>
-          <details className="quickadd" data-tour="quickadd">
+          {canAddLead || canAddOutreach || canAddTask ? <ActionPopover className="quickadd" tour="quickadd">
             <summary className="btn btn-primary"><Icon name="plus" />New</summary>
-            <div className="qa-menu" role="menu">
-              {can(session, 'opp.create') ? <Link role="menuitem" href="/leads/new">New lead</Link> : null}
-              {can(session, 'outreach.edit') ? <Link role="menuitem" href="/people?add=1">New contact</Link> : null}
-              {can(session, 'outreach.edit') ? <Link role="menuitem" href="/events?add=1">New event</Link> : null}
-              {can(session, 'outreach.edit') ? <Link role="menuitem" href="/pre-leads?add=1">New pre-lead</Link> : null}
-              {can(session, 'tasks.create') ? <Link role="menuitem" href="/tasks">New task</Link> : null}
-              {can(session, 'opp.create') ? <Link role="menuitem" href="/settings/import">Import leads (Excel)</Link> : null}
-              {can(session, 'opp.create') ? <Link role="menuitem" href="/settings/import#json">Upload lead file (JSON)</Link> : null}
-            </div>
-          </details>
+            <nav className="qa-menu" aria-label="New and import">
+              {canAddLead ? <Link href="/leads/new">New lead</Link> : null}
+              {canAddOutreach ? <>
+                <Link href="/people?add=1">New contact</Link>
+                <Link href="/events?add=1">New event</Link>
+                <Link href="/pre-leads?add=1">New pre-lead</Link>
+              </> : null}
+              {canAddTask ? <Link href="/tasks">New task</Link> : null}
+              {canAddLead ? <>
+                <Link href="/settings/import">Import leads (Excel)</Link>
+                <Link href="/settings/import#json">Upload lead file (JSON)</Link>
+              </> : null}
+            </nav>
+          </ActionPopover> : null}
           <div className="topright">
             <Link href="/followups" className="iconbtn" aria-label={`My follow-ups: ${due} due`} title="My follow-ups" data-tour="bell">
               <Icon name="bell" />{due ? <span className="dotcount">{due > 9 ? '9+' : due}</span> : null}
@@ -145,7 +153,7 @@ export default async function CrmLayout({ children }: { children: React.ReactNod
             <div className="userchip">
               <Link href="/profile" aria-label="Your profile" className="userchip-av"><Avatar name={name} m={session.user} size="lg" /></Link>
               <div><b>{name}</b><span>{tier}</span></div>
-              <details className="usermenu" data-tour="account">
+              <ActionPopover className="usermenu" tour="account">
                 <summary className="iconbtn" aria-label="Account menu" title="Account"><Icon name="lock" /></summary>
                 <div className="usermenu-pop">
                   <Link href="/profile">Profile picture</Link>
@@ -154,7 +162,7 @@ export default async function CrmLayout({ children }: { children: React.ReactNod
                   {pinSecret() ? <Link href="/set-pin">Change PIN</Link> : null}
                   {!session.demo ? <form action="/auth/signout" method="post"><button type="submit">Sign out (email link next time)</button></form> : null}
                 </div>
-              </details>
+              </ActionPopover>
             </div>
           </div>
         </header>

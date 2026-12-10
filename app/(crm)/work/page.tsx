@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { Due, Empty, Icon, PageHead, Ref, StagePill, TypeTag, Who } from '@/components/ui';
+import { WorkPrivacyToggle } from '@/components/WorkPrivacyToggle';
 import { getSession, listLeads, listMembers } from '@/lib/data';
 import { nameOf } from '@/lib/format';
 import { LEAD_TYPES, type LeadType } from '@/lib/types';
@@ -56,14 +57,18 @@ export default async function WorkPage({ searchParams }: { searchParams: Promise
             </Filter>
           ))}
         </nav>
-        <div className="inline">
-          <nav aria-label="Owner">
-            {OWNERS.map(([key, text]) => <Filter key={key} href={href({ owner: key })} active={owner === key}>{text}</Filter>)}
+        <div className="inline work-filter-controls">
+          <nav className="work-segments" aria-label="Owner">
+            {OWNERS.map(([key, text]) => (
+              <Link key={key} href={href({ owner: key })} aria-current={owner === key ? 'true' : undefined} scroll={false}>{text}</Link>
+            ))}
           </nav>
-          <nav aria-label="Work status">
-            {STATES.map(([key, text]) => <Filter key={key} href={href({ state: key })} active={state === key}>{text}</Filter>)}
+          <nav className="work-segments" aria-label="Work status">
+            {STATES.map(([key, text]) => (
+              <Link key={key} href={href({ state: key })} aria-current={state === key ? 'true' : undefined} scroll={false}>{text}</Link>
+            ))}
           </nav>
-          <Link className={'fchip' + (privateOnly ? ' on' : '')} href={href({ privateOnly: !privateOnly })} role="switch" aria-checked={privateOnly}><Icon name="lock" />Private only</Link>
+          <WorkPrivacyToggle checked={privateOnly} href={href({ privateOnly: !privateOnly })} />
         </div>
       </section>
       {rows.length ? (

@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { ActionPopover } from '@/components/ActionPopover';
 import { ExportMenu } from '@/components/Export';
 import { notFound } from 'next/navigation';
 import { assignAction, claimLeadAction, stageAction, verifyAction } from '@/app/actions';
@@ -116,12 +117,12 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
               const c = counts[k];
               return <Link key={k} className="rtab" href={`/leads/${l.id}?tab=${k}`} aria-current={tab === k ? 'page' : undefined}>{label}{c && c[0] ? <span className={`c ${c[1]}`}>{c[0]}</span> : null}</Link>;
             })}
-            <details className="moretabs">
+            <ActionPopover className="moretabs">
               <summary className={`rtab${moreOn ? ' on' : ''}`} aria-current={moreOn ? 'page' : undefined}>{moreOn ? MORE.find(t => t[0] === tab)![1] : 'More'} ▾</summary>
               <div className="moretabs-pop">
                 {MORE.map(([k, label]) => { const c = counts[k]; return <Link key={k} href={`/leads/${l.id}?tab=${k}`} aria-current={tab === k ? 'page' : undefined}>{label}{c && c[0] ? <span className={`c ${c[1]}`}>{c[0]}</span> : null}</Link>; })}
               </div>
-            </details>
+            </ActionPopover>
           </nav>
 
           {tab === 'overview' ? (
