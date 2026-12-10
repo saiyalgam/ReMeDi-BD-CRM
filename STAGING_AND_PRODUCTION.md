@@ -10,7 +10,7 @@ One codebase, two levels. The **code is the same**; only the settings (`.env.loc
 | Banner | Blue **STAGING** bar on every page | None |
 | Git branch | `staging` | `main` |
 
-Nothing you do on staging can reach the live CRM: different project, different keys, and the copy script opens the live database read-only.
+See [Release architecture](RELEASE_ARCHITECTURE.md) for the feature branch workflow, test identities and database boundaries. Check that the staging app uses the staging Supabase URL and keys. The banner identifies the environment setting.
 
 ---
 
@@ -42,17 +42,11 @@ Database changes are rerunnable and preserve existing CRM records.
 2. Staging project → **SQL Editor** → run these files from the `supabase` folder, in order, one at a time: `schema.sql`, `update-2.sql`, `update-3.sql`, `update-4.sql`, `update-5.sql`, `update-6.sql`, `update-7.sql`, `update-8.sql`, `update-9.sql`, `update-10.sql`, `update-11.sql`.
 3. Staging project → **Authentication → URL Configuration** → Site URL `http://localhost:3000`, and add `http://localhost:3000/**` to Redirect URLs.
 
-### 2. Copy the live data into staging (repeat whenever you want fresh data)
-In each Supabase project: **Project Settings → Database → Connection string → Session pooler → URI** (replace `[YOUR-PASSWORD]`).
+### 2. Prepare representative staging data
 
-Windows PowerShell, in the CRM folder:
-```powershell
-npm install --no-save pg
-$env:PROD_DB_URL    = "postgresql://postgres.<LIVE-ref>:<password>@aws-0-<region>.pooler.supabase.com:5432/postgres"
-$env:STAGING_DB_URL = "postgresql://postgres.<STAGING-ref>:<password>@aws-0-<region>.pooler.supabase.com:5432/postgres"
-node scripts/copy-prod-to-staging.mjs
-```
-The script copies Discussion messages without their attachment links. API tokens and stored files belong to each environment. Upload fresh test files on staging. It asks you to type the staging project ref, empties the CRM tables in **staging only**, copies users and all CRM tables, and continues the reference numbers. Close the PowerShell window afterwards so the passwords are gone.
+Use a masked snapshot of approved CRM records and staging-only test identities. Preserve the role assignments, ownership and private sharing relationships needed for testing.
+
+The existing copy script is for a full refresh. It resets matching tables in the destination and includes production Auth user and identity records. See [Release architecture](RELEASE_ARCHITECTURE.md#test-with-a-copy-of-users-work) before choosing a refresh approach.
 
 ### 3. Run the new code against staging
 ```powershell
@@ -98,13 +92,7 @@ Optional: Vercel → Settings → Environment Variables → add the **staging** 
 2. [ ] Vercel → Production env vars: **no** `DEMO_MODE`, **no** `APP_ENV`.
 3. [ ] Live project → SQL Editor → run `supabase/update-8.sql` (if not run yet), then `supabase/update-9.sql`, `supabase/update-10.sql`, and `supabase/update-11.sql`.
    Check: Table Editor shows `input_requests`, `input_request_recipients`, `lead_messages`, `lead_files` and `api_tokens` with RLS enabled; Storage shows the private bucket `opportunity-files`; `leads` has `our_role`, `our_role_other`, `lead_applicant`; `profiles` has `avatar_kind`.
-4. [ ] Push the code:
-   ```powershell
-   git checkout main
-   git merge staging
-   git push origin main
-   ```
-   Vercel builds and deploys.
+4. [ ] Open a pull request from staging to main. Merge after the staging review and GitHub checks pass. Vercel deploys the production branch.
 5. [ ] Open the live CRM: no STAGING bar; New Opportunities and Request input work; the product tour shows once with the new steps.
 6. [ ] Tell the team: questions for them now appear at the top of the Dashboard; click your initials to set a picture.
 
