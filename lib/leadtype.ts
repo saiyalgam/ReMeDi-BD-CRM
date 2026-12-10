@@ -1,18 +1,19 @@
 // Pure helpers shared by the ingest API and tests (no imports so Node can run them directly).
 
-export type LeadTypeName = 'Tender' | 'RFP / EOI' | 'Grant' | 'CSR';
+export type LeadTypeName = 'Tender' | 'RFP / EOI' | 'Grant' | 'CSR' | 'Private';
 
 const RFP_WORDS = /\b(RFPs?|RFQs?|EOIs?|RFTs?|expressions? of interest|requests? for (?:proposals?|quotations?|tenders?)|calls? for proposals?|terms of reference|ToR)\b/i;
 
 /** Tender, RFP / EOI, Grant or CSR, from the crawler's category and the title. */
 export function deriveLeadType(category: string, title: string, explicit?: string | null): LeadTypeName {
-  const allowed: LeadTypeName[] = ['Tender', 'RFP / EOI', 'Grant', 'CSR'];
+  const allowed: LeadTypeName[] = ['Tender', 'RFP / EOI', 'Grant', 'CSR', 'Private'];
   if (explicit && (allowed as string[]).includes(explicit)) return explicit as LeadTypeName;
   const c = (category || '').toLowerCase();
   if (c.includes('grant')) return 'Grant';
   if (RFP_WORDS.test(title || '')) return 'RFP / EOI';
   if (c.includes('tender')) return 'Tender';
   if (c.includes('csr')) return 'CSR';
+  if (c.includes('private') || c.includes('system integrator')) return 'Private';
   return 'Tender';
 }
 

@@ -1,10 +1,10 @@
-export type LeadType = 'Tender' | 'RFP / EOI' | 'Grant' | 'CSR';
-export const LEAD_TYPES: LeadType[] = ['Tender', 'RFP / EOI', 'Grant', 'CSR'];
+export type LeadType = 'Tender' | 'RFP / EOI' | 'Grant' | 'CSR' | 'Private';
+export const LEAD_TYPES: LeadType[] = ['Tender', 'RFP / EOI', 'Grant', 'CSR', 'Private'];
 
 // URL slugs for each lead type (/leads?type=rfp)
-export const TYPE_SLUGS: Record<string, LeadType> = { tender: 'Tender', rfp: 'RFP / EOI', grant: 'Grant', csr: 'CSR' };
-export const SLUG_OF: Record<LeadType, string> = { 'Tender': 'tender', 'RFP / EOI': 'rfp', 'Grant': 'grant', 'CSR': 'csr' };
-export const TYPE_LABEL: Record<LeadType, string> = { 'Tender': 'Tenders', 'RFP / EOI': 'RFPs & EOIs', 'Grant': 'Grants & awards', 'CSR': 'CSR calls' };
+export const TYPE_SLUGS: Record<string, LeadType> = { tender: 'Tender', rfp: 'RFP / EOI', grant: 'Grant', csr: 'CSR', private: 'Private' };
+export const SLUG_OF: Record<LeadType, string> = { 'Tender': 'tender', 'RFP / EOI': 'rfp', 'Grant': 'grant', 'CSR': 'csr', 'Private': 'private' };
+export const TYPE_LABEL: Record<LeadType, string> = { 'Tender': 'Tenders', 'RFP / EOI': 'RFPs & EOIs', 'Grant': 'Grants & awards', 'CSR': 'CSR calls', 'Private': 'Private / company leads' };
 
 // 1. Lead verification: is the opportunity real and relevant enough to review? (Not: should we bid.)
 export type Verification = 'Unverified' | 'Correct' | 'Incorrect' | 'Duplicate';
@@ -118,7 +118,40 @@ export interface Lead {
   origin: string;
   created_at: string;
   updated_at: string;
+  // update 9
+  our_role?: OurRole | null;
+  our_role_other?: string | null;
+  lead_applicant?: LeadApplicant;
 }
+
+// ---------------- update 9: our role, lead organization, input requests, avatars ----------------
+export const OUR_ROLES = ['Lead', 'Consortium member', 'OEM / sub-supplier', 'Technology partner', 'Supporting a partner (partner leads)', 'Other'] as const;
+export type OurRole = typeof OUR_ROLES[number];
+/** "Lead" reads as Lead Bidder on tenders and RFP/EOIs, Lead Applicant on grants and CSR. */
+export function roleLabel(type: LeadType, role: string | null | undefined): string {
+  if (!role) return 'Not set';
+  if (role !== 'Lead') return role;
+  return type === 'Tender' || type === 'RFP / EOI' ? 'Lead Bidder' : type === 'Grant' || type === 'CSR' ? 'Lead Applicant' : 'Lead';
+}
+export const APPLICANT_TYPES: LeadType[] = ['Tender', 'RFP / EOI', 'Grant', 'CSR'];
+export function applicantLabel(type: LeadType): string { return type === 'Tender' || type === 'RFP / EOI' ? 'Lead Bidder Organization' : 'Lead Applicant Organization'; }
+export const APPLICANT_KINDS = ['NCPL', 'ReMeDi Foundation', 'Other'] as const;
+export const ORG_TYPES = ['University', 'NGO', 'Private Company', 'Partner / Other'] as const;
+export type LeadApplicant = { kind: typeof APPLICANT_KINDS[number]; name?: string | null; org_type?: string | null } | null | undefined;
+export function applicantText(a: LeadApplicant): string {
+  if (!a) return '';
+  return a.kind === 'Other' ? `${a.name || 'Name not set'}${a.org_type ? ` (${a.org_type})` : ''}` : a.kind;
+}
+
+export const ANSWERS = ['Yes, pursue', 'No', 'Need more info'] as const;
+export type Answer = typeof ANSWERS[number];
+export interface InputRecipient { request_id: number; user_id: string; status: 'Pending' | 'Answered'; answer: Answer | null; note: string | null; answered_at: string | null }
+export interface InputRequest {
+  id: number; lead_id: number; asked_by: string; question: string; due_on: string | null; cancelled: boolean; created_at: string;
+  recipients: InputRecipient[];
+}
+
+export type AvatarKind = 'initials' | 'character' | 'photo';
 
 export const ORG_ROLES = ['CEO', 'CTO', 'VP', 'GM', 'BD Executive'] as const;
 export type OrgRole = typeof ORG_ROLES[number];
@@ -129,10 +162,15 @@ export interface Member {
   full_name: string | null;
   role: 'member' | 'admin';        // system administrator flag (users, access, settings)
   org_role?: OrgRole | null;       // organisation level, drives permissions
+  // update 9 (absent before update-9.sql is run)
+  avatar_kind?: AvatarKind | null;
+  avatar_value?: string | null;
+  avatar_color?: string | null;
+  profile_setup_at?: string | null;
 }
 
 export type ActivityAction = 'created' | 'verified' | 'assigned' | 'stage' | 'comment' | 'decision' | 'edited' | 'pursuit' | 'updated'
-  | 'eligibility' | 'recommendation' | 'approval' | 'requirement' | 'risk' | 'score' | 'deadline' | 'document' | 'request' | 'task' | 'partner' | 'merge' | 'meeting' | 'drive';
+  | 'eligibility' | 'recommendation' | 'approval' | 'requirement' | 'risk' | 'score' | 'deadline' | 'document' | 'request' | 'task' | 'partner' | 'merge' | 'meeting' | 'drive' | 'input';
 
 export interface Activity {
   id: number;
@@ -346,3 +384,36 @@ export interface Cohort {
   id: number; name: string; status: typeof COHORT_STATUSES[number]; contact: string | null; next_step: string | null; updates: string | null;
   deadline: string | null; owner: string | null; created_by: string | null; created_at: string; updated_at: string;
 }
+
+// ---------------- update 10: chat, files, personal API tokens ----------------
+export interface LeadMessage {
+  id: number; lead_id: number; author: string; body: string; mentions: string[]; reply_to: number | null; via_api: boolean;
+  edited_at: string | null; deleted_at: string | null; created_at: string;
+}
+export interface LeadFile {
+  id: number; lead_id: number; storage_path: string; name: string; size_bytes: number; mime_type: string; restricted: boolean;
+  note: string | null; status: 'Uploading' | 'Ready' | 'Deleted'; uploaded_by: string | null; via_api: boolean; created_at: string; updated_at: string;
+}
+/** Files people may attach. No HTML, SVG or scripts (they could run in a browser). */
+export const FILE_TYPES: Record<string, string> = {
+  'application/pdf': 'PDF', 'image/png': 'PNG', 'image/jpeg': 'JPG', 'image/webp': 'WebP', 'text/plain': 'Text', 'text/csv': 'CSV',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'Word', 'application/msword': 'Word',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'Excel', 'application/vnd.ms-excel': 'Excel',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'PowerPoint', 'application/vnd.ms-powerpoint': 'PowerPoint',
+  'application/zip': 'ZIP', 'video/mp4': 'Video (MP4)', 'video/webm': 'Video (WebM)', 'audio/mpeg': 'Audio (MP3)'
+};
+export const FILE_MAX_BYTES = 50 * 1024 * 1024;
+
+export const API_SCOPES = ['opportunities:read', 'chat:read', 'chat:write', 'files:read', 'files:write', 'requests:read', 'requests:write'] as const;
+export type ApiScope = typeof API_SCOPES[number];
+/** What each scope allows, and the CRM permission the person must ALSO have (a token never gives more than the person has). */
+export const SCOPE_INFO: Record<ApiScope, { label: string; perm: string }> = {
+  'opportunities:read': { label: 'Read opportunities (list and details)', perm: 'opp.read' },
+  'chat:read': { label: 'Read chat messages', perm: 'opp.read' },
+  'chat:write': { label: 'Post chat messages as you', perm: 'opp.read' },
+  'files:read': { label: 'List files and get download links', perm: 'docs.read' },
+  'files:write': { label: 'Upload files', perm: 'docs.edit' },
+  'requests:read': { label: 'Read input requests sent to you', perm: 'opp.read' },
+  'requests:write': { label: 'Answer input requests sent to you', perm: 'opp.read' }
+};
+export interface ApiToken { id: number; user_id: string; name: string; prefix: string; scopes: ApiScope[]; expires_at: string; last_used_at: string | null; revoked_at: string | null; created_at: string }

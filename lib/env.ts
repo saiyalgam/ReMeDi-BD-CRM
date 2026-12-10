@@ -16,3 +16,12 @@ export function daanvedaConfig(): { key: string; base: string } | null {
   const key = process.env.DAANVEDA_API_KEY;
   return key ? { key, base: process.env.DAANVEDA_API_BASE || 'https://api.daanveda.com/v1' } : null;
 }
+
+/**
+ * Which environment this is (update 9). 'staging' shows a banner on every page so nobody mistakes the test copy for the
+ * live CRM. Set APP_ENV=staging in .env.local on your computer and in Vercel → Preview. Leave it unset in Production.
+ */
+export function appEnv(): 'production' | 'staging' | 'demo' {
+  if (isDemo()) return 'demo';
+  return process.env.APP_ENV === 'staging' ? 'staging' : 'production';
+}

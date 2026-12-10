@@ -153,6 +153,7 @@ export function scoreKindOf(l: Lead): ScoreKind {
   if (l.scorecard_kind) return l.scorecard_kind as ScoreKind;
   if (l.lead_type === 'Grant') return 'Grant / award';
   if (l.lead_type === 'CSR') return 'CSR';
+  if (l.lead_type === 'Private') return 'Relationship lead';
   if (/intl|international|overseas/i.test(l.category)) return 'International tender';
   if (l.origin === 'manual' && !l.deadline && l.lead_type === 'RFP / EOI') return 'Relationship lead';
   return 'Government / PSU tender';

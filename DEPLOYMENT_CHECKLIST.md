@@ -1,3 +1,16 @@
+# Deployment checklist — updates 9 + 10 (release v2: New Opportunities, Request input, roles, pictures, chat, files, API tokens, role tours, Graphite & Lavender)
+
+Full steps, including the STAGING copy with real data: **STAGING_AND_PRODUCTION.md**.
+
+- [ ] Tested on STAGING (copy of live data) with the checklist in STAGING_AND_PRODUCTION.md.
+- [ ] Live Supabase backup available.
+- [ ] Live Supabase → SQL Editor → run `supabase/update-8.sql` (if not done), then `supabase/update-9.sql`, then `supabase/update-10.sql`. Check: `input_requests`, `input_request_recipients`, `lead_messages`, `lead_files`, `api_tokens` exist with RLS enabled, and Storage has the private bucket `opportunity-files`.
+- [ ] Vercel Production has **no** `DEMO_MODE` and **no** `APP_ENV`.
+- [ ] Merge `staging` into `main`, push; Vercel deploys.
+- [ ] Live: no STAGING bar; New Opportunities, Add to Work, Request input, Chat, Files, Profile picture and API tokens work; each person's role tour shows once.
+
+---
+
 # Deployment checklist — update 7 (product tour, uploads, JSON files)
 
 - [ ] Supabase → SQL Editor → run `supabase/update-7.sql`. Check: `user_onboarding` exists with RLS on and three "own row" policies.

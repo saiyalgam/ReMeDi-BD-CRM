@@ -10,15 +10,18 @@ import { demoActAsAction } from '@/app/actions';
 import { getSession, listLeads, listMembers } from '@/lib/data';
 import { listDeadlines, listTasks } from '@/lib/data-ext';
 import { listBdEvents, myFollowups } from '@/lib/outreach';
-import { isDemo, supabaseConfig } from '@/lib/env';
+import { appEnv, isDemo, supabaseConfig } from '@/lib/env';
+import { listInputRequests, pendingFor } from '@/lib/requests';
 import { todayIST } from '@/lib/format';
 import { can } from '@/lib/perm';
 import { isOpen } from '@/lib/views';
 import { lockAction } from '@/app/pin-actions';
 import { getPin } from '@/lib/pin';
 import { pinSecret } from '@/lib/pin-cookie';
-import { ProductTour, ReplayTourButton, type TourStep } from '@/components/ProductTour';
+import { ProductTour, ReplayTourButton } from '@/components/ProductTour';
+import { TOURS, tourFor } from '@/lib/tours';
 import { getOnboarding, TOUR_VERSION } from '@/lib/onboarding';
+import { ACTIVE_STAGES } from '@/lib/types';
 import { focusLeads } from '@/lib/focus';
 
 export default async function CrmLayout({ children }: { children: React.ReactNode }) {
@@ -32,19 +35,24 @@ export default async function CrmLayout({ children }: { children: React.ReactNod
 
   const me = session.user.id;
   const today = todayIST();
-  const [leads, tasks, deadlines, members, events, fu, ob] = await Promise.all([
-    listLeads(), listTasks(), listDeadlines(), session.demo ? listMembers() : Promise.resolve([]), listBdEvents(), myFollowups(me), getOnboarding(me)
+  const [leads, tasks, deadlines, members, events, fu, ob, asks] = await Promise.all([
+    listLeads(), listTasks(), listDeadlines(), session.demo ? listMembers() : Promise.resolve([]), listBdEvents(), myFollowups(me), getOnboarding(me), listInputRequests()
   ]);
+  const newOpps = leads.filter(l => l.verification === 'Unverified' && isOpen(l)).length;
+  const myAsks = asks.filter(r => pendingFor(r, me)).length;
+  const env = appEnv();
   // First login after this release: product tour once; "New" badges until each new page is opened.
   const showTour = !!ob && ob.tour_version !== TOUR_VERSION;
   const isNew = (k: string) => !!ob && !ob.seen_features.includes(k);
   const open = leads.filter(l => isOpen(l));
+  // A real open opportunity for the tours to open (one already in Work if possible).
+  const tourLead = (open.find(l => l.verification === 'Correct' && (ACTIVE_STAGES as string[]).includes(l.stage)) || open[0])?.id ?? null;
   const name = session.user.full_name || session.user.email;
   const reviewCount = open.filter(l => l.verification === 'Unverified').length
     + leads.filter(l => l.approval_status === 'Pending').length
     + deadlines.filter(d => d.kind === 'Amendment' && !d.verified && !d.rejected).length;
   const myTasks = tasks.filter(t => t.assignee === me && (t.status === 'Open' || t.status === 'In progress')).length;
-  const due = fu.contacts.filter(c => c.followup_on! <= today).length + fu.preLeads.filter(p => p.due_on && p.due_on <= today).length
+  const due = myAsks + fu.contacts.filter(c => c.followup_on! <= today).length + fu.preLeads.filter(p => p.due_on && p.due_on <= today).length
     + tasks.filter(t => t.assignee === me && (t.status === 'Open' || t.status === 'In progress') && t.due_on && t.due_on <= today).length;
   const upcoming = events.filter(e => !['Closed', 'Skipped'].includes(e.status) && (!e.ends_on || e.ends_on >= today)).length;
   const openTaskLeads = new Set(tasks.filter(t => t.lead_id && (t.status === 'Open' || t.status === 'In progress')).map(t => t.lead_id));
@@ -73,17 +81,18 @@ export default async function CrmLayout({ children }: { children: React.ReactNod
               { href: '/events', label: 'Events', icon: <Icon name="calendar" />, match: '/events', tour: 'nav-events', feature: 'events', isNew: isNew('events') },
               { href: '/people', label: 'People & PoCs', icon: <Icon name="users" />, match: '/people', tour: 'nav-people', feature: 'people', isNew: isNew('people') }
             ] : []),
-            { href: '/review', label: 'Review queue', count: approvals || undefined, alert: approvals > 0, icon: <Icon name="inbox" />, match: '/review' },
+            { href: '/intake', label: 'New Opportunities', count: newOpps || undefined, icon: <Icon name="spark" />, match: '/intake', tour: 'nav-newopps', feature: 'newopps', isNew: isNew('newopps') },
+            { href: '/review', tour: 'nav-review', label: 'Review queue', count: approvals || undefined, alert: approvals > 0, icon: <Icon name="inbox" />, match: '/review' },
             { href: '/leads?type=tender', label: 'Tenders', icon: <Icon name="list" /> },
             { href: '/leads?type=grant,csr', label: 'Grants & CSR', icon: <Icon name="award" /> },
+            { href: '/leads?type=private', label: 'Private leads', icon: <Icon name="users" /> },
             ...(outreach ? [{ href: '/cohorts', label: 'Cohorts', icon: <Icon name="target" />, match: '/cohorts', feature: 'cohorts', isNew: isNew('cohorts') }] : []),
             { href: '/partners', label: 'Partners', icon: <Icon name="users" />, match: '/partners' },
-            ...(can(session, 'reports.read') ? [{ href: '/reports', label: 'Reports', icon: <Icon name="chart" />, match: '/reports' }] : [])
+            ...(can(session, 'reports.read') ? [{ href: '/reports', tour: 'nav-reports', label: 'Reports', icon: <Icon name="chart" />, match: '/reports' }] : [])
           ]} />
           <NavLinks title="Pipeline detail" items={[
             { href: '/leads', label: 'All opportunities', icon: <Icon name="list" /> },
-            { href: '/intake', label: 'Crawler intake', icon: <Icon name="upload" />, match: '/intake' },
-            { href: '/tasks', label: 'Tasks', count: myDueTasks || undefined, alert: myDueTasks > 0, icon: <Icon name="check" />, match: '/tasks' },
+            { href: '/tasks', tour: 'nav-tasks', label: 'Tasks', count: myDueTasks || undefined, alert: myDueTasks > 0, icon: <Icon name="check" />, match: '/tasks' },
             { href: '/my', label: 'My relationships', icon: <Icon name="user" />, match: '/my' },
             { href: '/knowledge', label: 'Knowledge base', icon: <Icon name="book" />, match: '/knowledge' }
           ]} />
@@ -91,8 +100,9 @@ export default async function CrmLayout({ children }: { children: React.ReactNod
             { href: '/activity', label: 'Team activity', icon: <Icon name="pulse" />, match: '/activity' },
             { href: '/news', label: 'News', icon: <Icon name="news" />, match: '/news' },
             { href: '/strategy', label: 'Strategy', icon: <Icon name="target" />, match: '/strategy' },
-            { href: '/settings', label: 'Settings', icon: <Icon name="gear" />, match: '/settings' },
-            { href: '/team', label: 'Users & access', icon: <Icon name="users" />, match: '/team' }
+            { href: '/help', label: 'Help & tours', icon: <Icon name="book" />, match: '/help', tour: 'nav-help', feature: 'help', isNew: isNew('help') },
+            { href: '/settings', tour: 'nav-settings', label: 'Settings', icon: <Icon name="gear" />, match: '/settings' },
+            { href: '/team', tour: 'nav-team', label: 'Users & access', icon: <Icon name="users" />, match: '/team' }
           ]} />
         </Suspense>
         <div className="healthcard">
@@ -134,13 +144,14 @@ export default async function CrmLayout({ children }: { children: React.ReactNod
             <Link href="/followups" className="iconbtn" aria-label={`My follow-ups: ${due} due`} title="My follow-ups" data-tour="bell">
               <Icon name="bell" />{due ? <span className="dotcount">{due > 9 ? '9+' : due}</span> : null}
             </Link>
-            <ThemeToggle />
+            <span data-tour="theme"><ThemeToggle /></span>
             <div className="userchip">
-              <Avatar name={name} />
+              <Link href="/profile" aria-label="Your profile" className="userchip-av"><Avatar name={name} m={session.user} size="lg" /></Link>
               <div><b>{name}</b><span>{session.orgRole}{session.user.role === 'admin' ? ' · admin' : ''}</span></div>
               <details className="usermenu" data-tour="account">
                 <summary className="iconbtn" aria-label="Account menu" title="Account"><Icon name="lock" /></summary>
                 <div className="usermenu-pop">
+                  <Link href="/profile">Profile picture</Link>
                   <ReplayTourButton />
                   {pinSecret() ? <form action={lockAction}><button type="submit">Lock now (PIN to reopen)</button></form> : null}
                   {pinSecret() ? <Link href="/set-pin">Change PIN</Link> : null}
@@ -156,10 +167,11 @@ export default async function CrmLayout({ children }: { children: React.ReactNod
             <img src="/brand/remedi-wordmark.png" alt="" />
             <div className="ph-meta"><b>ReMeDi Lead Tracker</b> · Internal — Neurosynaptic Communications<br />Printed by {name} ({session.orgRole}) · {new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' })} IST</div>
           </div>
+          {env === 'staging' ? <div className="env-banner" role="status"><b>STAGING</b> · a copy of live data for testing. Changes here never reach the live CRM.</div> : null}
           {session.demo ? <div className="demo-banner">Demo mode: crawler leads from the supplied rounds plus entries marked [Sample]. Stored on this computer only.</div> : null}
           {children}
         </main>
-        <ProductTour open={showTour} name={name} steps={tourSteps(outreach, !!pinSecret())} />
+        <ProductTour tours={TOURS} autoKey={showTour ? tourFor(session.orgRole, session.user.role === 'admin') : null} name={name} leadId={tourLead} />
       </div>
     </div>
   );
@@ -189,22 +201,3 @@ function NotApproved({ email }: { email: string }) {
     </div></div>
   );
 }
-
-/** The tour for this release. Steps whose element is missing for a role (or on a phone) show as a centred card. */
-function tourSteps(outreach: boolean, pin: boolean): TourStep[] {
-  return [
-    { title: 'Welcome, {name}. Here is what is new', body: 'The CRM has a new look and new tools for the whole pipeline: a Lead Tracker board, events and the people you meet, follow-ups, and PIN unlock. This takes about a minute and appears only once.' },
-    { target: 'nav-tracker', title: 'Lead Tracker', body: 'Your Excel pipeline as a board. Drag a card to move it from Lead Identified to Won, filter by category, owner, size or geography, and see counts and ₹ value by status. Switch to Table view for the spreadsheet layout.' },
-    { target: 'search', title: 'Search everything', body: 'Find any lead, buyer, organisation or person from here.' },
-    { target: 'quickadd', title: 'Quick Add', body: 'Add a lead, contact, event, pre-lead or task in two clicks, or import an Excel sheet or a JSON lead file.' },
-    { target: 'bell', title: 'Your follow-ups', body: 'The red count is what is due today or overdue across your contacts, pre-leads, tasks and leads. Click it for the full list.' },
-    ...(outreach ? [
-      { target: 'nav-events', title: 'Events', body: 'Plan conferences, track deadlines and checklists, and upload the sheet of people you met. The CRM recognises the columns, creates the event and lets you assign everyone, even round-robin.' },
-      { target: 'nav-people', title: 'People & PoCs', body: 'Everyone you have met. Select rows to take them, assign them or set follow-ups, and convert a promising contact into a lead.' },
-      { target: 'nav-preleads', title: 'Pre-Leads and Cohorts', body: 'Early ideas that are not yet opportunities, and the accelerator or cohort programmes you have applied to. Convert a pre-lead to a lead when it firms up.' }
-    ] : []),
-    { target: 'account', title: pin ? 'PIN, lock and this tour' : 'Your account', body: pin ? 'Lock the CRM when you step away, change your PIN, or take this tour again from here. Pages marked “New” in the menu lose the badge once you open them.' : 'Take this tour again from here. Pages marked “New” in the menu lose the badge once you open them.' },
-    { title: 'You are all set', body: 'Start with the Lead Tracker, or upload the contacts from your last event under Events.' }
-  ];
-}
-

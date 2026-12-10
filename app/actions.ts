@@ -153,6 +153,14 @@ export async function decisionAction(fd: FormData) {
   }, decision === 'Undecided' ? 'Decision cleared.' : `Saved: ${decision}.`);
 }
 
+/** Optional link: blank, NA, N/A, -, none or nil mean "no link". Anything else must be http(s). */
+function linkOrNull(raw: string): string | null {
+  const v = raw.trim();
+  if (!v || /^(n\/?a|-+|none|nil|not available)$/i.test(v)) return null;
+  if (!/^https?:\/\/\S+$/i.test(v)) throw new Error('The link must start with https:// (or write NA if there is none).');
+  return v;
+}
+
 // ---------------- details, pursuit, eligibility ----------------
 export async function detailsAction(fd: FormData) {
   const id = Number(str(fd, 'id'));
@@ -160,8 +168,7 @@ export async function detailsAction(fd: FormData) {
   await run(leadPath(id, 'overview'), async () => {
     const title = str(fd, 'title').slice(0, 500);
     if (!title) throw new Error('The title cannot be empty.');
-    const url = str(fd, 'url');
-    if (url && !/^https?:\/\/\S+$/i.test(url)) throw new Error('The link must start with https://');
+    const url = linkOrNull(str(fd, 'url'));
     const vb = str(fd, 'value_band');
     await data.updateLead(id, {
       title, funder_buyer: opt(fd, 'funder_buyer'), country: opt(fd, 'country'),
@@ -195,10 +202,15 @@ export async function eligibilityAction(fd: FormData) {
     const status = oneOf(str(fd, 'eligibility_status'), ELIGIBILITY_STATUSES, 'Not assessed') as EligibilityStatus;
     const reqs = await ext.listRequirements(id);
     const openMandatory = reqs.filter(r => r.necessity !== 'Optional' && (r.status === 'Needs clarification' || r.status === 'Not assessed'));
-    if (status === 'Meets directly' && openMandatory.length) throw new Error(`${openMandatory.length} mandatory or unclear requirement(s) are still open (${openMandatory.map(r => r.requirement).slice(0, 3).join('; ')}). Resolve them or choose “Needs clarification”.`);
-    if (status === 'Meets directly' && !reqs.length) throw new Error('Record the eligibility clauses first, so the result rests on the tender wording.');
-    if (status === 'Potentially eligible with partner' && !reqs.some(r => r.status === 'Partner may cover')) throw new Error('Mark which requirement a partner covers before choosing “eligible with partner”.');
-    if (status !== 'Not assessed' && !str(fd, 'eligibility_summary')) throw new Error('Summarise the result in a sentence.');
+    // Declared eligibility is accepted even when evidence or clauses are not recorded yet; the gaps are noted in the summary instead of blocking the save.
+    const gaps: string[] = [];
+    if (status === 'Meets directly' && openMandatory.length) gaps.push(`${openMandatory.length} requirement(s) still open`);
+    if (status === 'Meets directly' && !reqs.length) gaps.push('clauses not recorded yet');
+    if (status === 'Potentially eligible with partner' && !reqs.some(r => r.status === 'Partner may cover')) gaps.push('partner-covered requirement not marked yet');
+    let summary = str(fd, 'eligibility_summary');
+    if (status !== 'Not assessed' && !summary) summary = 'Declared by the team; detailed evidence to follow.';
+    if (gaps.length) summary = `${summary} [Declared: ${gaps.join('; ')}]`;
+    fd.set('eligibility_summary', summary);
     await data.updateLead(id, { eligibility_status: status, eligibility_summary: str(fd, 'eligibility_summary').slice(0, 1000) || null, partner_need: oneOf(str(fd, 'partner_need'), PARTNER_NEEDS, 'Not indicated') });
   }, 'Eligibility result saved.');
 }
@@ -210,9 +222,9 @@ export async function requirementAction(fd: FormData) {
   if (str(fd, 'op') === 'delete' && rid) return run(leadPath(id, 'eligibility'), () => ext.deleteRequirement(id, rid), 'Requirement removed.');
   await run(leadPath(id, 'eligibility') + (rid ? `&req=${rid}` : ''), async () => {
     const status = oneOf(str(fd, 'status'), REQ_STATUSES, 'Not assessed');
-    const question = opt(fd, 'question');
-    if (status === 'Needs clarification' && !question) throw new Error('Write the exact question that needs an answer.');
-    if (status === 'Meets' && !opt(fd, 'evidence') && !opt(fd, 'evidence_doc') && !opt(fd, 'evidence_claim')) throw new Error('“Meets” needs evidence: name the document, link an evidence record or a cited claim.');
+    const question = opt(fd, 'question') || (status === 'Needs clarification' ? 'To be clarified (question not written yet)' : null);
+    // "Meets" without evidence is accepted as a declaration; it stays flagged "No evidence linked" on the checklist.
+    if (status === 'Meets' && !opt(fd, 'evidence') && !opt(fd, 'evidence_doc') && !opt(fd, 'evidence_claim')) fd.set('evidence', 'Declared by the team (document evidence pending)');
     await ext.saveRequirement(id, rid, {
       requirement: str(fd, 'requirement').slice(0, 300), excerpt: opt(fd, 'excerpt'), necessity: oneOf(str(fd, 'necessity'), ['Mandatory', 'Optional', 'Unclear'] as const, 'Unclear'),
       source_doc: opt(fd, 'source_doc'), source_ref: opt(fd, 'source_ref'), evidence: opt(fd, 'evidence'), evidence_doc: Number(str(fd, 'evidence_doc')) || null,
@@ -444,8 +456,8 @@ export async function createLeadAction(fd: FormData) {
     id = await data.createLead({
       title: str(fd, 'title'), lead_type: str(fd, 'lead_type'), category: str(fd, 'category'),
       funder_buyer: str(fd, 'funder_buyer'), country: str(fd, 'country'), deadline: str(fd, 'deadline'),
-      amount: str(fd, 'amount'), ref_no: str(fd, 'ref_no'), url: str(fd, 'url'), summary: str(fd, 'summary'),
-      source: str(fd, 'source'), rfp_status: str(fd, 'url') ? 'Available' : 'Unknown'
+      amount: str(fd, 'amount'), ref_no: str(fd, 'ref_no'), url: linkOrNull(str(fd, 'url')) || '', summary: str(fd, 'summary'),
+      source: str(fd, 'source'), rfp_status: linkOrNull(str(fd, 'url')) ? 'Available' : 'Unknown'
     });
   } catch (e) { err = msgOf(e); }
   done();

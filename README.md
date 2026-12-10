@@ -77,6 +77,19 @@ curl -X POST https://YOUR-APP.vercel.app/api/ingest \
   -d '{"leads":[{"uid":"test-1","title":"Test lead: telemedicine kiosks","category":"Govt Tender - India","deadline":"2026-12-31","fit_score":70}]}'
 ```
 
+## Update 9 (December 2026): release v2 — New Opportunities, Request input, roles, pictures, new look
+
+**Test on STAGING first, then release to PRODUCTION: follow `STAGING_AND_PRODUCTION.md`.** Database: `supabase/update-9.sql` (run after `update-8.sql`; rerunnable).
+
+- **New Opportunities** (menu; was Crawler intake): review crawler and imported leads sorted by fit, filter by type and flags, then **Add to Work** with an owner, our role and the lead organization, or set them aside.
+- **Request input** on every opportunity: ask one or more people a question with a due date; each answers *Yes, pursue / No / Need more info*. Questions for you show at the top of the Dashboard and in My follow-ups. Answers are advice, not Go approval.
+- **Our role** and **Lead Applicant / Lead Bidder Organization** (NCPL, ReMeDi Foundation or another organization) on each opportunity.
+- **Profile pictures**: click your initials (top right).
+- Fit and priority show only on New Opportunities.
+- **Graphite & Lavender 2.0** look, dark by default (sun icon for light).
+- **Chat** and **Files** on every opportunity; **guided tours** for each role (Help & tours); a **token-protected API** for scripts (`API.md`). Database: `supabase/update-10.sql`.
+- Set `APP_ENV=staging` on a staging copy to show a STAGING banner.
+
 ## Update 2 (October 2026): team review changes
 
 What changed:
