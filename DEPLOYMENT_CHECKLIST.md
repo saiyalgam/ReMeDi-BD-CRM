@@ -1,3 +1,12 @@
+# Deployment checklist — Update 11
+
+- [ ] Run supabase/update-11.sql after Update 10 in the staging SQL Editor. Check that RLS is enabled on lead_viewers and that the new columns exist on leads and lead_messages.
+- [ ] Complete the staging checks in STAGING_AND_PRODUCTION.md for each tier, private items, both themes and a two-session Discussion upload and download using Supabase Storage.
+- [ ] Confirm the role mapping and a live backup. Run Update 11 on production before releasing code that uses it.
+- [ ] After release, check sign-in, Home, Work, Team, Company Documents and private sharing on a sample opportunity.
+
+---
+
 # Deployment checklist — updates 9 + 10 (release v2: New Opportunities, Request input, roles, pictures, chat, files, API tokens, role tours, Graphite & Lavender)
 
 Full steps, including the STAGING copy with real data: **STAGING_AND_PRODUCTION.md**.

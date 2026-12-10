@@ -1,9 +1,10 @@
 // update 9: Request input (ask one or more people a question about an opportunity) and profile pictures.
 // Every function has a demo branch that applies the same rules the database enforces (supabase/update-9.sql).
+import { assertCanSeeLead, demoInvite, visibleIds } from './privacy';
 import { cache } from 'react';
 import { isDemo } from './env';
 import { demo, nextSeq, saveDemo } from './demo';
-import { check, NotAllowed, requireMember, requirePerm } from './data';
+import { check, demoLinkedRows, NotAllowed, requireDemoLead, requireMember, requirePerm } from './data';
 import { supabaseServer } from './supabase/server';
 import { todayIST } from './format';
 import { ANSWERS, type Answer, type AvatarKind, type InputRecipient, type InputRequest } from './types';
@@ -15,7 +16,7 @@ export const listInputRequests = cache(async (leadId?: number): Promise<InputReq
   if (isDemo()) {
     const st = demo();
     if (!st.inputRequests) seedDemoRequests(st);
-    const all = st.inputRequests || [];
+    const all = await demoLinkedRows(st.inputRequests || []);
     return all.filter(r => !r.cancelled && (leadId == null || r.lead_id === leadId)).sort((a, b) => a.created_at.localeCompare(b.created_at));
   }
   const sb = await supabaseServer();
@@ -54,9 +55,14 @@ export async function createInputRequest(leadId: number, to: string[], questionI
   if (dueOn && !/^\d{4}-\d{2}-\d{2}$/.test(dueOn)) throw new NotAllowed('Pick a valid date.');
   if (isDemo()) {
     const st = demo();
-    if (!st.leads.some(l => l.id === leadId)) throw new NotAllowed('This opportunity no longer exists.');
+    const lead = requireDemoLead(leadId, s, st);
     const known = new Set(st.members.map(m => m.id));
     if (people.some(p => !known.has(p))) throw new NotAllowed('Pick people from the team list.');
+    // A private item: the people asked are invited to it, so they can read what they are asked about.
+    if (lead.visibility === 'Private') {
+      if (!(s.user.role === 'admin' || lead.assigned_to === s.user.id || lead.created_by === s.user.id)) throw new NotAllowed('This item is private. Ask its owner to invite people first.');
+      demoInvite(leadId, people, s.user.id);
+    }
     const now = new Date().toISOString();
     const id = nextSeq(st);
     st.inputRequests = [...(st.inputRequests || []), {
@@ -68,13 +74,7 @@ export async function createInputRequest(leadId: number, to: string[], questionI
     return;
   }
   const sb = await supabaseServer();
-  const rows = check(await sb.from('input_requests').insert({ lead_id: leadId, asked_by: s.user.id, question, due_on: dueOn }).select('id')) as { id: number }[];
-  const rid = rows[0]!.id;
-  const res = await sb.from('input_request_recipients').insert(people.map(u => ({ request_id: rid, user_id: u })));
-  if (res.error) {
-    await sb.from('input_requests').update({ cancelled: true }).eq('id', rid); // roll back: never leave a request nobody received
-    throw new Error(res.error.message);
-  }
+  check(await sb.rpc('create_input_request_v11', { p_lead: leadId, p_recipients: people, p_question: question, p_due_on: dueOn }));
 }
 
 export async function answerInputRequest(requestId: number, answerIn: string, noteIn: string): Promise<void> {
@@ -87,6 +87,7 @@ export async function answerInputRequest(requestId: number, answerIn: string, no
     const st = demo();
     const r = (st.inputRequests || []).find(x => x.id === requestId && !x.cancelled);
     if (!r) throw new NotAllowed('This request was withdrawn.');
+    requireDemoLead(r.lead_id, s, st);
     const me = r.recipients.find(x => x.user_id === s.user.id);
     if (!me) throw new NotAllowed('This request was not sent to you.');
     if (me.status === 'Answered') throw new NotAllowed('You have already answered.');
@@ -108,6 +109,7 @@ export async function withdrawInputRequest(requestId: number): Promise<void> {
     const st = demo();
     const r = (st.inputRequests || []).find(x => x.id === requestId);
     if (!r || r.cancelled) return;
+    requireDemoLead(r.lead_id, s, st);
     if (r.asked_by !== s.user.id) throw new NotAllowed('Only the person who asked can withdraw it.');
     r.cancelled = true;
     st.activity.push({ id: st.activity.length + 1, lead_id: r.lead_id, actor: s.user.id, action: 'input', detail: `Withdrew a request: ${r.question.slice(0, 200)}`, created_at: new Date().toISOString() });
@@ -171,7 +173,9 @@ export async function requestsForActor(a: Actor, pendingOnly = false): Promise<I
     if (error) throw new Error(error.message);
     all = (data || []) as InputRequest[];
   }
-  return all.filter(r => r.recipients.some(x => x.user_id === a.userId && (!pendingOnly || x.status === 'Pending')));
+  const mine = all.filter(r => r.recipients.some(x => x.user_id === a.userId && (!pendingOnly || x.status === 'Pending')));
+  const ok = await visibleIds(a, mine.map(r => r.lead_id));
+  return mine.filter(r => ok.has(r.lead_id));
 }
 
 /** Answer as the token's owner. Same rules as answerInputRequest (one answer, only your own row, note for "Need more info"). */
@@ -185,6 +189,7 @@ export async function answerAsActor(a: Actor, requestId: number, answerIn: strin
     const r = (st.inputRequests || []).find(x => x.id === requestId && !x.cancelled);
     const me = r?.recipients.find(x => x.user_id === a.userId);
     if (!r || !me) throw new NotAllowed('This request was not sent to you, or it was withdrawn.');
+    await assertCanSeeLead(a, r.lead_id);
     if (me.status === 'Answered') throw new NotAllowed('You have already answered.');
     const now = new Date().toISOString();
     Object.assign(me, { status: 'Answered', answer: answerIn, note, answered_at: now });
@@ -192,7 +197,11 @@ export async function answerAsActor(a: Actor, requestId: number, answerIn: strin
     saveDemo(st);
     return;
   }
-  const { data, error } = await supabaseAdmin().from('input_request_recipients').update({ status: 'Answered', answer: answerIn, note })
+  const db = supabaseAdmin();
+  const request = check(await db.from('input_requests').select('lead_id').eq('id', requestId).eq('cancelled', false).maybeSingle()) as { lead_id: number } | null;
+  if (!request) throw new NotAllowed('This request was not sent to you, or it was withdrawn.');
+  await assertCanSeeLead(a, request.lead_id);
+  const { data, error } = await db.from('input_request_recipients').update({ status: 'Answered', answer: answerIn, note })
     .eq('request_id', requestId).eq('user_id', a.userId).eq('status', 'Pending').select('request_id');
   if (error) throw new NotAllowed(/withdrawn/i.test(error.message) ? 'This request was withdrawn.' : error.message);
   if (!data?.length) throw new NotAllowed('This request was not sent to you, or you have already answered.');

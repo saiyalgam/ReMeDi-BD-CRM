@@ -1,15 +1,19 @@
 import Link from 'next/link';
 import { createLeadAction } from '@/app/actions';
-import { LEAD_TYPES } from '@/lib/types';
+import { NewLeadVisibility } from '@/components/NewLeadVisibility';
+import { can } from '@/lib/perm';
+import { getSession } from '@/lib/data';
+import { Denied } from '@/components/ui';
 
 const CATEGORIES = ['Govt Tender - India', 'Intl Govt Tender (partner-led)', 'International Grant', 'Innovation Grant - India', 'CSR - India', 'System Integrator', 'Private Company'];
 
 export default async function NewLead({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const sp = await searchParams;
+  if (!can(await getSession(), 'opp.create')) return <Denied>Your role cannot add opportunities.</Denied>;
   const err = typeof sp.err === 'string' ? sp.err : '';
   return (
     <>
-      <div><Link href="/leads" className="muted" style={{ fontSize: 13 }}>← All leads</Link></div>
+      <div><Link href="/work" className="muted" style={{ fontSize: 13 }}>← Work</Link></div>
       <div className="phead">
         <div>
           <div className="eyebrow">Leads</div>
@@ -21,14 +25,7 @@ export default async function NewLead({ searchParams }: { searchParams: Promise<
       <section className="card" style={{ maxWidth: 760 }} data-tour="new-lead-form">
         <form action={createLeadAction} className="stack">
           <label className="fld">Title *<input type="text" name="title" required placeholder="e.g. Smart Mobile Medical Unit for Jaunpur district" /></label>
-          <div className="two">
-            <label className="fld">Type
-              <select name="lead_type" defaultValue="Tender">{LEAD_TYPES.map(t => <option key={t} value={t}>{t}</option>)}</select>
-            </label>
-            <label className="fld">Category
-              <select name="category" defaultValue={CATEGORIES[0]}>{CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}</select>
-            </label>
-          </div>
+          <NewLeadVisibility categories={CATEGORIES} />
           <div className="two">
             <label className="fld">Buyer / funder<input type="text" name="funder_buyer" /></label>
             <label className="fld">Country / state<input type="text" name="country" /></label>
@@ -43,7 +40,7 @@ export default async function NewLead({ searchParams }: { searchParams: Promise<
           </div>
           <label className="fld">Link <span className="hint-text">(optional; leave blank or write NA)</span><input type="text" name="url" placeholder="https://… or NA" /></label>
           <label className="fld">Summary<textarea name="summary" rows={3} placeholder="Scope in a sentence or two" /></label>
-          <div className="inline"><button className="btn btn-primary" type="submit">Add lead</button><Link className="btn" href="/leads">Cancel</Link></div>
+          <div className="inline"><button className="btn btn-primary" type="submit">Add lead</button><Link className="btn" href="/work">Cancel</Link></div>
         </form>
       </section>
     </>
