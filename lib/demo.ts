@@ -12,8 +12,7 @@ import { LEGACY_STAGE } from './types';
 import type {
   AccessRule, Activity, AuditEntry, Criterion, DeadlineRec, DocRequest, IngestRun, IntegrationEvent, KbDoc, Lead, LeadDoc, LeadPartner,
   Member, NewsFeed, NewsItem, Partner, RelNote, Relationship, Requirement, Risk, RolePerm, SavedView, Score, Task,
-  DriveFile, DriveFolder, IntegrationSettings, KbClaim, KbEvidence, BdContact, BdEvent, BdLearning, Cohort, PreLead, InputRequest, LeadMessage, LeadFile, ApiToken
-} from './types';
+  DriveFile, DriveFolder, IntegrationSettings, KbClaim, KbEvidence, BdContact, BdEvent, BdLearning, Cohort, PreLead, InputRequest, LeadMessage, LeadFile, ApiToken, LeadViewer } from './types';
 
 export interface DemoStore {
   members: Member[]; leads: Lead[]; activity: Activity[]; news: NewsItem[]; feeds: NewsFeed[];
@@ -34,6 +33,9 @@ export interface DemoStore {
   inputRequests?: InputRequest[];
   // update 10: chat, files, API tokens (token_hash only, never the token)
   messages?: LeadMessage[]; files?: LeadFile[]; apiTokens?: (ApiToken & { token_hash: string })[];
+  // update 11: people invited to private items
+  viewers?: LeadViewer[];
+  privateSampleSeeded?: boolean;
 }
 
 const ME = '00000000-0000-4000-8000-000000000001';
@@ -215,6 +217,28 @@ function build(): DemoStore {
 const FILE = path.join(os.tmpdir(), 'remedi-crm-demo-v3.json');
 let cached: { mtime: number; store: DemoStore } | null = null;
 
+function seedPrivateSample(store: DemoStore) {
+  if (store.privateSampleSeeded) return;
+  const now = new Date().toISOString();
+  const id = store.nextId++;
+  const date = new Date(Date.parse(todayIST() + 'T00:00:00Z') + 8 * 864e5).toISOString().slice(0, 10);
+  const normalized = normalizeIngestRow({
+    uid: 'SAMPLE-PRIVATE-WORK', title: '[Sample] Private hospital partnership',
+    lead_type: 'Private', category: 'Private Company', funder_buyer: '[Sample] Hospital group',
+    deadline: date, next_step: 'Confirm the scope with the partner', source: 'Demo', origin: 'manual'
+  }, todayIST());
+  if (!normalized.ok) return;
+  store.leads.push({
+    ...LEAD_DEFAULTS, ...normalized.lead, id,
+    ref_code: 'OPP-' + todayIST().slice(0, 4) + '-' + String(store.refSeq++).padStart(4, '0'),
+    created_at: now, updated_at: now, created_by: A, assigned_to: A, assigned_at: now,
+    visibility: 'Private', verification: 'Correct', verified_by: A, verified_at: now, stage: 'Screening'
+  } as Lead);
+  (store.viewers ??= []).push({ lead_id: id, user_id: B, added_by: A, created_at: now });
+  store.activity.push({ id: store.activity.length + 1, lead_id: id, actor: A, action: 'created', detail: 'Created a private sample item', created_at: now });
+  store.privateSampleSeeded = true;
+}
+
 export function demo(): DemoStore {
   try {
     const mtime = fs.statSync(FILE).mtimeMs;
@@ -224,10 +248,16 @@ export function demo(): DemoStore {
     // permissions added by later updates: give an older demo file their default rows
     const have = new Set(store.rolePerms.map(r => r.org_role + '|' + r.permission));
     for (const r of defaultRolePerms()) if (!have.has(r.org_role + '|' + r.permission)) store.rolePerms.push(r);
+    if (!store.privateSampleSeeded) {
+      seedPrivateSample(store);
+      saveDemo(store);
+      return store;
+    }
     cached = { mtime, store };
     return cached.store;
   } catch {
     const store = build();
+    seedPrivateSample(store);
     saveDemo(store);
     return store;
   }

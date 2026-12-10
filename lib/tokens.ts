@@ -102,5 +102,5 @@ export async function actorFromToken(raw: string | null): Promise<Actor> {
     if (isDemo()) { const t = (demo().apiTokens || []).find(x => x.id === tok!.id); if (t) { t.last_used_at = stamp; saveDemo(); } }
     else await supabaseAdmin().from('api_tokens').update({ last_used_at: stamp }).eq('id', tok.id);
   }
-  return { userId: member.id, name: member.full_name || member.email, perms, via: 'api', tokenId: tok.id, scopes: tok.scopes };
+  return { userId: member.id, name: member.full_name || member.email, perms, via: 'api', isAdmin: member.role === 'admin', tokenId: tok.id, scopes: tok.scopes };
 }

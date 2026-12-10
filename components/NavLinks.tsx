@@ -8,7 +8,7 @@ export interface NavItem { href: string; label: string; count?: number; color?: 
   /** data-tour anchor for the product tour */ tour?: string;
   /** feature key: shows a "New" badge until the person opens it */ feature?: string; isNew?: boolean }
 
-export function NavLinks({ title, items }: { title: string; items: NavItem[] }) {
+export function NavLinks({ title, items, collapsible = false }: { title: string; items: NavItem[]; collapsible?: boolean }) {
   const path = usePathname();
   const [opened, setOpened] = useState<string[]>([]); // hide a "New" badge as soon as it is clicked
   const sp = useSearchParams();
@@ -20,9 +20,9 @@ export function NavLinks({ title, items }: { title: string; items: NavItem[] }) 
     if (!q) return !sp.get('type') && !sp.get('assignee') && !sp.get('q');
     return new URLSearchParams(q).toString().split('&').every(kv => current.includes(kv));
   };
-  return (
+  const nav = (
     <nav className="navgroup" aria-label={title}>
-      <small>{title}</small>
+      {!collapsible ? <small>{title}</small> : null}
       {items.map(it => (
         <Link key={it.href} href={it.href} className="navlink" aria-current={isActive(it) ? 'page' : undefined} data-tour={it.tour}
           onClick={it.isNew && it.feature ? () => { setOpened(o => [...o, it.feature!]); void featureSeenAction(it.feature!); } : undefined}>
@@ -32,4 +32,5 @@ export function NavLinks({ title, items }: { title: string; items: NavItem[] }) 
       ))}
     </nav>
   );
+  return collapsible ? <details className="nav-disclosure" key={path} open={items.some(isActive)}><summary>{title}</summary>{nav}</details> : nav;
 }

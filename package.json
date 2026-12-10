@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "node --experimental-strip-types --test tests/lib.test.mjs"
+    "test": "node --experimental-strip-types --test tests/lib.test.mjs",
+    "check:daanveda": "node --env-file-if-exists=.env.local scripts/check-daanveda.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

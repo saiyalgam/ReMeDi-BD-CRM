@@ -49,8 +49,11 @@ export function ProductTour({ tours, autoKey, name, leadId }: { tours: Record<To
     let tries = 0;
     const look = () => {
       const el = step.target ? document.querySelector<HTMLElement>(`[data-tour="${step.target}"]`) : null;
+      const [path, query] = href?.split('?') ?? [];
+      const onPage = !href || (window.location.pathname === path && (!query || window.location.search.includes(query)));
+      const group = el?.closest<HTMLDetailsElement>('details.nav-disclosure');
+      if (onPage && group && !group.open) group.open = true;
       const r = el?.getBoundingClientRect();
-      const onPage = !href || window.location.pathname === href.split('?')[0];
       if ((el && r && r.width > 0 && onPage) || tries > 30 || (!step.target && onPage)) {
         if (el && r && r.width > 0) { el.scrollIntoView({ block: 'center', inline: 'nearest' }); setRect(el.getBoundingClientRect()); }
         setReady(true); return;
@@ -80,7 +83,12 @@ export function ProductTour({ tours, autoKey, name, leadId }: { tours: Record<To
 
   useEffect(() => {
     if (!key) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); else if (e.key === 'ArrowRight') next(); else if (e.key === 'ArrowLeft') back(); };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return;
+      if (e.key === 'Escape') close();
+      else if (e.key === 'ArrowRight') next();
+      else if (e.key === 'ArrowLeft') back();
+    };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [key, close, next, back]);

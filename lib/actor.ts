@@ -5,11 +5,11 @@ import { requireMember, NotAllowed } from './data';
 import { supabaseServer } from './supabase/server';
 import { supabaseAdmin } from './supabase/admin';
 
-export interface Actor { userId: string; name: string; perms: string[]; via: 'web' | 'api'; tokenId?: number; scopes?: string[] }
+export interface Actor { userId: string; name: string; perms: string[]; via: 'web' | 'api'; isAdmin: boolean; tokenId?: number; scopes?: string[] }
 
 export async function webActor(): Promise<Actor> {
   const s = await requireMember();
-  return { userId: s.user.id, name: s.user.full_name || s.user.email, perms: s.perms, via: 'web' };
+  return { userId: s.user.id, name: s.user.full_name || s.user.email, perms: s.perms, via: 'web', isAdmin: s.user.role === 'admin' };
 }
 
 /** The web uses the person's own session (RLS); the API uses the server key after its own checks. */

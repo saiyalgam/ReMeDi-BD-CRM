@@ -29,6 +29,7 @@ export default async function TrackerPage({ searchParams }: { searchParams: SP }
   // Focus (default): leads already being worked on, plus the top 10 qualified leads to decide on.
   const focusIds = new Set(focusLeads(leads).top.map(l => l.id));
   const inScope = (l: Lead) => f.scope === 'focus' ? inProgress(l) || focusIds.has(l.id) || ['Won', 'Lost', 'Dropped', 'Banked'].includes(l.stage) && (l.verification === 'Correct' || l.origin === 'manual')
+    : f.scope === 'work' ? l.verification === 'Correct'
     : f.scope === 'all' ? l.verification !== 'Incorrect' && l.verification !== 'Duplicate'
     : f.scope === 'crawler' ? l.verification === 'Unverified' && l.origin !== 'manual'
       : (l.verification === 'Correct' || l.origin === 'manual');
@@ -117,6 +118,7 @@ export default async function TrackerPage({ searchParams }: { searchParams: SP }
         </div>
         <div className="fb-row">
           <AutoSubmitSelect name="scope" defaultValue={f.scope} label="Which leads">
+            <option value="work">Verified work</option>
             <option value="focus">Focus: top 10 + in progress</option><option value="team">All team leads</option><option value="crawler">Crawler, not yet verified</option><option value="all">All leads</option>
           </AutoSubmitSelect>
           <AutoSubmitSelect name="cat" defaultValue={f.cat} label="Category"><option value="">Category: All</option>{TRACKER_CATEGORIES.map(c => <option key={c}>{c}</option>)}</AutoSubmitSelect>

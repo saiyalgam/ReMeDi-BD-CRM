@@ -14,7 +14,7 @@ import { can, PERM_KEYS } from '@/lib/perm';
 import { mapStage, type ImportRow } from '@/lib/import';
 import { todayIST } from '@/lib/format';
 import {
-  DECISIONS, DOC_KINDS, DOC_STATUSES, ELIGIBILITY_STATUSES, GAP_TYPES, KB_ENTITIES, KB_TYPES, ORG_ROLES, PARTNER_NEEDS, PARTNER_RELATIONSHIP,
+  DECISIONS, DOC_KINDS, DOC_STATUSES, ELIGIBILITY_STATUSES, GAP_TYPES, KB_ENTITIES, KB_TYPES, ORG_ROLES, PARTNER_NEEDS, PARTNER_RELATIONSHIP, VISIBILITIES,
   KB_CONFIDENTIALITY, CLAIM_REVIEW, CLAIM_STATUSES, PARTNER_VERIFICATION, REL_STATUSES, REQ_STATUSES, RFP_STATUSES, RISK_FACTORS, RISK_LEVELS, SCORE_KINDS, STAGES, TASK_STATUSES, VALUE_BANDS, VERIFICATIONS,
   type Decision, type EligibilityStatus, type Lead, type OrgRole, type Relevance, type RiskLevel, type Stage, type Verification
 } from '@/lib/types';
@@ -453,12 +453,14 @@ export async function mergeAction(fd: FormData) {
 export async function createLeadAction(fd: FormData) {
   let id = 0, err = '';
   try {
+    const type = str(fd, 'lead_type');
+    const visibility = oneOf(str(fd, 'visibility'), VISIBILITIES, type === 'Private' ? 'Private' : 'Team');
     id = await data.createLead({
-      title: str(fd, 'title'), lead_type: str(fd, 'lead_type'), category: str(fd, 'category'),
+      title: str(fd, 'title'), lead_type: type, category: str(fd, 'category'),
       funder_buyer: str(fd, 'funder_buyer'), country: str(fd, 'country'), deadline: str(fd, 'deadline'),
       amount: str(fd, 'amount'), ref_no: str(fd, 'ref_no'), url: linkOrNull(str(fd, 'url')) || '', summary: str(fd, 'summary'),
       source: str(fd, 'source'), rfp_status: linkOrNull(str(fd, 'url')) ? 'Available' : 'Unknown'
-    });
+    }, { visibility });
   } catch (e) { err = msgOf(e); }
   done();
   if (err) redirect('/leads/new?err=' + encodeURIComponent(err));
