@@ -11,5 +11,6 @@ export const LEAD_DEFAULTS: Partial<Lead> = {
   decision: 'Undecided', decision_reason: null, decided_by: null, decided_at: null,
   recommended_decision: null, recommendation_reason: null, recommended_by: null, recommended_at: null, approval_status: 'None', approval_note: null,
   duplicate_of: null, scorecard_kind: null, value_band: null,
-  applied_on: null, pitch_summary: null, contact_name: null, contact_role: null, contact_email: null, contact_phone: null, next_followup: null
+  applied_on: null, pitch_summary: null, contact_name: null, contact_role: null, contact_email: null, contact_phone: null, next_followup: null,
+  our_role: null, our_role_other: null, lead_applicant: null
 };

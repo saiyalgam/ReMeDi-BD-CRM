@@ -293,7 +293,7 @@ function RequirementForm({ l, r, kb, claimsOn }: { l: Lead; r: Requirement | nul
         <label className="fld">Status<select name="status" defaultValue={r?.status || 'Not assessed'}>{REQ_STATUSES.map(st => <option key={st}>{st}</option>)}</select></label>
         <label className="fld">Confidence<select name="confidence" defaultValue={r?.confidence || ''}><option value="">—</option><option>High</option><option>Medium</option><option>Low</option></select></label>
       </div>
-      <label className="fld">Open question <span className="hint-text">(required for “Needs clarification”)</span><input type="text" name="question" defaultValue={r?.question || ''} placeholder="The exact question to ask the buyer or the team" /></label>
+      <label className="fld">Open question <span className="hint-text">(recommended for “Needs clarification”)</span><input type="text" name="question" defaultValue={r?.question || ''} placeholder="The exact question to ask the buyer or the team" /></label>
       <div className="two">
         <label className="fld">Partner need for this clause<select name="partner_need" defaultValue={r?.partner_need || 'Not indicated'}><option>Not indicated</option><option>Required by tender</option><option>Recommended for delivery</option></select></label>
         <label className="fld">Gap type<select name="gap_type" defaultValue={r?.gap_type || ''}><option value="">—</option>{GAP_TYPES.map(g => <option key={g}>{g}</option>)}</select></label>

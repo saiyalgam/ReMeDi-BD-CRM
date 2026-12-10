@@ -15,6 +15,7 @@ import { LEGACY_STAGE, ORG_ROLES } from './types';
 import type { AccessRule, Activity, Decision, IngestRun, Lead, Member, NewsFeed, NewsItem, OrgRole, Relevance, RolePerm, Session, Stage, Verification } from './types';
 
 export class NotAllowed extends Error {}
+import { applicantText } from './types';
 
 export function check<T>(res: { data: T | null; error: { message: string } | null }): T {
   if (res.error) throw new Error(friendly(res.error.message));
@@ -140,6 +141,8 @@ export async function lastIngest(): Promise<IngestRun | null> {
 export const DETAIL_FIELDS = ['title', 'funder_buyer', 'country', 'deadline', 'deadline_note', 'amount', 'ref_no', 'url', 'summary', 'value_band'] as const;
 export const PURSUIT_FIELDS = ['rfp_status', 'applied_on', 'pitch_summary', 'contact_name', 'contact_role', 'contact_email', 'contact_phone', 'next_followup'] as const;
 export const ASSESS_FIELDS = ['eligibility_status', 'eligibility_summary', 'partner_need'] as const;
+/** update 9: our role and the lead (applicant / bidder) organization */
+export const ROLE_FIELDS = ['our_role', 'our_role_other', 'lead_applicant'] as const;
 export interface LeadPatch {
   verification?: Verification; verification_note?: string | null; stage?: Stage; assigned_to?: string | null;
   decision?: Decision; decision_reason?: string | null;
@@ -166,7 +169,7 @@ export function checkLeadPatch(s: Session, l: Lead, patch: LeadPatch): void {
   if (changed('approval_status') && ['Approved', 'Returned'].includes(String(patch.approval_status)) && !can(s, 'decision.approve')) deny('approve decisions');
   if (changed('deadline') && !can(s, 'deadline.verify')) deny('change the active deadline (record an amendment instead)');
   if (ASSESS_FIELDS.some(changed) && !can(s, 'assess.edit')) deny('change the eligibility assessment');
-  const editFields = ['title', 'funder_buyer', 'country', 'amount', 'ref_no', 'url', 'summary', 'stage', 'deadline_note', 'value_band', 'duplicate_of', ...PURSUIT_FIELDS];
+  const editFields = ['title', 'funder_buyer', 'country', 'amount', 'ref_no', 'url', 'summary', 'stage', 'deadline_note', 'value_band', 'duplicate_of', ...PURSUIT_FIELDS, ...ROLE_FIELDS];
   if (editFields.some(changed) && !can(s, 'opp.edit')) deny('edit this opportunity');
 }
 
@@ -225,6 +228,18 @@ export async function updateLead(id: number, patch: LeadPatch): Promise<void> {
     const pur: string[] = [];
     for (const k of PURSUIT_FIELDS) if (k in patch && (patch[k] ?? null) !== (r[k] ?? null)) { pur.push(k.replace(/_/g, ' ')); r[k] = patch[k] ?? null; }
     if (pur.length) log('pursuit', 'Updated ' + pur.join(', '));
+    // update 9: same history text as the database trigger leads_after_change_v9
+    const roleDet: string[] = [];
+    if (('our_role' in patch && (patch.our_role ?? null) !== (l.our_role ?? null)) || ('our_role_other' in patch && (patch.our_role_other ?? null) !== (l.our_role_other ?? null))) {
+      if ('our_role' in patch) l.our_role = (patch.our_role ?? null) as Lead['our_role'];
+      if ('our_role_other' in patch) l.our_role_other = (patch.our_role_other ?? null) as string | null;
+      roleDet.push('Our role: ' + ((l.our_role === 'Other' ? l.our_role_other : l.our_role) || 'not set'));
+    }
+    if ('lead_applicant' in patch && JSON.stringify(patch.lead_applicant ?? null) !== JSON.stringify(l.lead_applicant ?? null)) {
+      l.lead_applicant = (patch.lead_applicant ?? null) as Lead['lead_applicant'];
+      roleDet.push('Lead organization: ' + (applicantText(l.lead_applicant) || 'not set'));
+    }
+    if (roleDet.length) log('edited', roleDet.join('; '));
     l.updated_at = now;
     saveDemo();
     return;

@@ -129,7 +129,6 @@ function Card({ c, canMove, onDrag, onMove, all }: { c: BoardCard; canMove: bool
       <div className="lc-chips">
         <span className="chip c-cat">{c.category}</span>
         <span className="chip c-src">{c.source}</span>
-        {c.fit != null || c.priority ? <span className={`chip c-fit ${prio}`}>Fit {c.fit ?? '—'}{c.priority ? ` · ${c.priority}` : ''}</span> : null}
       </div>
       {c.next ? <p className="lc-next">{c.next}</p> : null}
       <div className="lc-foot">

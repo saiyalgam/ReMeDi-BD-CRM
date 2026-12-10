@@ -69,7 +69,7 @@ export function Flags({ f }: { f: LeadFlags }) {
   );
 }
 
-export const TYPE_COLOR: Record<LeadType, string> = { 'Tender': 'var(--c-tender)', 'RFP / EOI': 'var(--c-rfp)', 'Grant': 'var(--c-grant)', 'CSR': 'var(--c-csr)' };
+export const TYPE_COLOR: Record<LeadType, string> = { 'Tender': 'var(--c-tender)', 'RFP / EOI': 'var(--c-rfp)', 'Grant': 'var(--c-grant)', 'CSR': 'var(--c-csr)', 'Private': 'var(--c-private)' };
 
 export function TypeTag({ type }: { type: LeadType }) {
   return <span className="badge b-out"><i className="t-dot" style={{ background: TYPE_COLOR[type] }} aria-hidden="true" />{type}</span>;
@@ -106,12 +106,26 @@ export function Priority({ p }: { p: string | null }) {
   return <span className={`prio ${p.toLowerCase()}`} title="Crawler priority (suggestion)">{p}</span>;
 }
 
-export function Avatar({ name }: { name: string }) {
-  return <span className="avatar" aria-hidden="true">{initials(name)}</span>;
+type AvatarSource = { full_name?: string | null; email?: string; avatar_kind?: string | null; avatar_value?: string | null; avatar_color?: string | null } | null | undefined;
+/** Initials (default), an illustrated character, or a photo (update 9). Decorative: the name is always written next to it. */
+export function Avatar({ name, m, size }: { name: string; m?: AvatarSource; size?: 'lg' | 'xl' }) {
+  const cls = `avatar${size ? ' ' + size : ''}`;
+  if (m?.avatar_kind === 'character' && m.avatar_value) return <span className={`${cls} char`} aria-hidden="true">{m.avatar_value}</span>;
+  if (m?.avatar_kind === 'photo' && m.avatar_value?.startsWith('data:image/jpeg;base64,')) {
+    // eslint-disable-next-line @next/next/no-img-element
+    return <img className={`${cls} photo`} src={m.avatar_value} alt="" aria-hidden="true" />;
+  }
+  return <span className={cls} aria-hidden="true" style={m?.avatar_color ? { background: m.avatar_color, color: 'var(--accent-ink)' } : undefined}>{initials(name)}</span>;
 }
 
-export function Who({ name }: { name: string }) {
-  return name ? <span className="who-inline"><Avatar name={name} />{name}</span> : <span className="muted">Unassigned</span>;
+/**
+ * A person. Pass meId to show "Me" for yourself (lists, cards, owner chips); mode "full" shows the full name with a "You" tag
+ * (pickers, team board, audit). Unassigned shows a neutral person icon.
+ */
+export function Who({ name, m, meId, mode = 'me' }: { name: string; m?: AvatarSource & { id?: string }; meId?: string; mode?: 'me' | 'full' }) {
+  if (!name) return <span className="who-inline muted"><span className="avatar none" aria-hidden="true"><Icon name="user" /></span>Unassigned</span>;
+  const mine = !!meId && !!m?.id && m.id === meId;
+  return <span className={`who-inline${mine ? ' is-me' : ''}`}><Avatar name={name} m={m} />{mine && mode === 'me' ? 'Me' : name}{mine && mode === 'full' ? <span className="youtag">You</span> : null}</span>;
 }
 
 /** Small labelled value used in the crawler assessment grid; tone colours High/Missing/BOOT-type risks. */
@@ -175,6 +189,8 @@ export function Icon({ name }: { name: string }) {
     inbox: <><path d="M22 12h-6l-2 3h-4l-2-3H2" /><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z" /></>,
     check: <><path d="M9 11l3 3L22 4" /><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" /></>,
     user: <><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" /></>,
+    spark: <path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6" />,
+    ask: <><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /><path d="M10 8.5a2 2 0 1 1 2.6 1.9c-.4.1-.6.5-.6.9M12 13.5v.01" /></>,
     pulse: <path d="M22 12h-4l-3 9L9 3l-3 9H2" />,
     users: <><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" /></>,
     book: <><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" /><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" /></>,

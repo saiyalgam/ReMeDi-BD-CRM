@@ -12,7 +12,7 @@ import { LEGACY_STAGE } from './types';
 import type {
   AccessRule, Activity, AuditEntry, Criterion, DeadlineRec, DocRequest, IngestRun, IntegrationEvent, KbDoc, Lead, LeadDoc, LeadPartner,
   Member, NewsFeed, NewsItem, Partner, RelNote, Relationship, Requirement, Risk, RolePerm, SavedView, Score, Task,
-  DriveFile, DriveFolder, IntegrationSettings, KbClaim, KbEvidence, BdContact, BdEvent, BdLearning, Cohort, PreLead
+  DriveFile, DriveFolder, IntegrationSettings, KbClaim, KbEvidence, BdContact, BdEvent, BdLearning, Cohort, PreLead, InputRequest, LeadMessage, LeadFile, ApiToken
 } from './types';
 
 export interface DemoStore {
@@ -30,6 +30,10 @@ export interface DemoStore {
   kbEvidence?: KbEvidence[]; claims?: KbClaim[]; driveFolders?: DriveFolder[]; driveFiles?: DriveFile[]; settings?: IntegrationSettings;
   // update 5 (seeded on first use when missing)
   bdEvents?: BdEvent[]; contacts?: BdContact[]; learnings?: BdLearning[]; preLeads?: PreLead[]; cohorts?: Cohort[];
+  // update 9: input requests (seeded on first use when missing)
+  inputRequests?: InputRequest[];
+  // update 10: chat, files, API tokens (token_hash only, never the token)
+  messages?: LeadMessage[]; files?: LeadFile[]; apiTokens?: (ApiToken & { token_hash: string })[];
 }
 
 const ME = '00000000-0000-4000-8000-000000000001';

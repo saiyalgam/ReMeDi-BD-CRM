@@ -8,13 +8,24 @@ import { UNLOCK_COOKIE, pinSecret, verifyToken } from './lib/pin-cookie';
 const DEMO_DEFAULT_USER = '00000000-0000-4000-8000-000000000001';
 const PIN_FREE = (p: string) => p.startsWith('/unlock') || p.startsWith('/set-pin');
 
+// A button or form (server action) posts with a "Next-Action" header and expects a Next.js response, not an HTML page.
+// A plain 307 to /login or /unlock made the browser fetch that page and show "An unexpected response was received
+// from the server" (e.g. after the 12-hour PIN unlock or the sign-in session expired while a page stayed open).
+// For those requests, answer with the redirect header Next.js understands, so the browser goes to the page instead.
+function redirectTo(request: NextRequest, dest: URL) {
+  if (request.headers.has('next-action')) {
+    return new NextResponse(null, { status: 200, headers: { 'x-action-redirect': `${dest.pathname}${dest.search};push`, 'content-type': 'text/plain', 'cache-control': 'no-store' } });
+  }
+  return NextResponse.redirect(dest);
+}
+
 function toUnlock(request: NextRequest) {
   const dest = request.nextUrl.clone();
   dest.pathname = '/unlock';
   dest.search = '';
   const back = request.nextUrl.pathname + request.nextUrl.search;
   if (back !== '/') dest.searchParams.set('next', back);
-  return NextResponse.redirect(dest);
+  return redirectTo(request, dest);
 }
 
 export async function proxy(request: NextRequest) {
@@ -47,7 +58,7 @@ export async function proxy(request: NextRequest) {
     const dest = request.nextUrl.clone();
     dest.pathname = '/login';
     dest.search = '';
-    return NextResponse.redirect(dest);
+    return redirectTo(request, dest);
   }
   const uid = data?.claims?.sub;
   if (uid && !isPublic && !PIN_FREE(path) && pinSecret() && !(await verifyToken('unlock', request.cookies.get(UNLOCK_COOKIE)?.value, String(uid)))) {

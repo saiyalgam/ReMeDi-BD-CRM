@@ -1,13 +1,16 @@
 import Link from 'next/link';
 import { can } from '@/lib/perm';
 import { ExportMenu } from '@/components/Export';
-import { Avatar, DecisionPill, Due, Empty, FollowUp, Ref, TypeTag, Who } from '@/components/ui';
+import { Avatar, DecisionPill, Due, Empty, FollowUp, Notes, Ref, TypeTag, Who } from '@/components/ui';
 import { getSession, lastIngest, listActivity, listLeads, listMembers } from '@/lib/data';
 import { listDeadlines, listDocs, listRelationships, listRequirements, listTasks } from '@/lib/data-ext';
 import { ago, daysLeft, fmtDate, fmtDateTime, nameOf, todayIST } from '@/lib/format';
 import { dashboard, overview } from '@/lib/views';
 import { FOCUS_LIMIT, focusLeads, inProgress } from '@/lib/focus';
 import type { Activity } from '@/lib/types';
+import { listInputRequests, pendingFor } from '@/lib/requests';
+import { RequestCard } from '@/components/InputRequests';
+import { avatarAction } from '@/app/v9-actions';
 
 export const metadata = { title: 'Dashboard' };
 
@@ -15,13 +18,18 @@ const ACT: Record<string, string> = {
   comment: 'added a note on', created: 'added', verified: 'checked', assigned: 'changed the owner of', stage: 'moved', decision: 'decided on',
   edited: 'edited', pursuit: 'updated the proposal on', updated: 'refreshed', eligibility: 'assessed eligibility of', recommendation: 'recommended a decision on',
   approval: 'reviewed the decision on', requirement: 'updated a requirement on', risk: 'assessed risk on', score: 'scored', deadline: 'recorded a deadline on',
-  document: 'updated documents on', request: 'drafted a document request on', task: 'updated a task on', partner: 'updated partners on', merge: 'merged', meeting: 'prepared a meeting on'
+  document: 'updated documents on', request: 'drafted a document request on', task: 'updated a task on', partner: 'updated partners on', merge: 'merged', meeting: 'prepared a meeting on',
+  input: 'asked for or gave input on', drive: 'updated the Drive folder of'
 };
 
-export default async function Dashboard() {
-  const [session, leads, members, run, tasks, deadlines, docs, reqs, activity, rels] = await Promise.all([
-    getSession(), listLeads(), listMembers(), lastIngest(), listTasks(), listDeadlines(), listDocs(), listRequirements(), listActivity(60), listRelationships()
+export default async function Dashboard({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const sp = await searchParams;
+  const [session, leads, members, run, tasks, deadlines, docs, reqs, activity, rels, asks] = await Promise.all([
+    getSession(), listLeads(), listMembers(), lastIngest(), listTasks(), listDeadlines(), listDocs(), listRequirements(), listActivity(60), listRelationships(), listInputRequests()
   ]);
+  const meId = session!.user.id;
+  const awaiting = asks.filter(r => pendingFor(r, meId)).sort((a, b) => (a.due_on || '9999').localeCompare(b.due_on || '9999'));
+  const showSetup = !session!.demo ? session!.user.avatar_kind !== undefined && !session!.user.profile_setup_at : !session!.user.profile_setup_at;
   const d = dashboard(leads, members, tasks, deadlines, docs, reqs, activity);
   const o = overview(leads);
   const byId = new Map(leads.map(l => [l.id, l]));
@@ -45,7 +53,7 @@ export default async function Dashboard() {
           <div className="eyebrow">{fmtDate(todayIST())}</div>
           <h1>{greet}{firstName ? `, ${firstName}` : ''}.</h1>
           <p>{focus.top.length ? <><b>{focus.top.length} qualified {focus.top.length === 1 ? 'lead' : 'leads'} to decide on</b>{focus.top.some(l => l.approval_status === 'Pending') ? <>, {focus.top.filter(l => l.approval_status === 'Pending').length} waiting for approval</> : null}{working ? <> · {working} already in progress</> : null}.</> : 'No qualified leads need a decision right now.'}
-            {' '}<span className="muted">{focus.parked + focus.more ? `${focus.parked + focus.more} other open leads are parked in All opportunities and Crawler intake.` : ''}</span></p>
+            {' '}<span className="muted">{focus.parked + focus.more ? `${focus.parked + focus.more} other open leads are parked in All opportunities and New Opportunities.` : ''}</span></p>
         </div>
         <div className="inline">
           <ExportMenu kind="pipeline" params={{ show: 'open' }} canExport={can(session, 'opp.export')} label="Export / print" />
@@ -54,7 +62,25 @@ export default async function Dashboard() {
         </div>
       </div>
 
-      <section className="card focus-card" aria-labelledby="focus-h">
+      <Notes sp={sp} />
+      {showSetup ? (
+        <section className="card setup-card" aria-labelledby="setup-h">
+          <header><div><h2 id="setup-h">Set your profile picture</h2><p>Initials, an illustrated character or a photo. It shows next to your name across the CRM.</p></div></header>
+          <div className="inline"><Link className="btn btn-primary" href="/profile">Choose a picture</Link>
+            <form action={avatarAction}><input type="hidden" name="kind" value="skip" /><input type="hidden" name="return" value="/" /><button className="btn" type="submit">Skip for now</button></form></div>
+        </section>
+      ) : null}
+
+      {awaiting.length ? (
+        <section className="card awaiting-card" aria-labelledby="await-h" data-tour="awaiting">
+          <header><div><div className="eyebrow">Someone asked you</div><h2 id="await-h">Awaiting your input</h2><p>Answer here. Your answer is advice to the team, not a Go approval.</p></div><span className="badge b-warn">{awaiting.length}</span></header>
+          <div className="awaiting-list">
+            {awaiting.map(r => { const l = byId.get(r.lead_id); return <RequestCard key={r.id} r={r} members={members} meId={meId} ret="/" title={l ? <><Ref code={l.ref_code} /> <Link href={`/leads/${l.id}`}>{l.title}</Link>{l.verification === 'Unverified' ? <span className="badge b-neu" style={{ marginLeft: 6 }}>New Opportunity</span> : null}</> : null} />; })}
+          </div>
+        </section>
+      ) : null}
+
+      <section className="card focus-card" aria-labelledby="focus-h" data-tour="focus">
         <header><div><h2 id="focus-h">Your top {FOCUS_LIMIT} to decide</h2><p>Open leads verified by the team or scoring {'≥'} 60, not expired, not a published skip. Approvals first, then priority, fit and closing date.</p></div><Link href="/tracker">Lead Tracker</Link></header>
         {focus.top.length ? (
           <ol className="focuslist">{focus.top.map((l, i) => {
@@ -66,9 +92,8 @@ export default async function Dashboard() {
                   <span className="fl-sub">{[l.funder_buyer, l.country].filter(Boolean).join(' · ')}{l.next_step ? <> · <b>Next:</b> {l.next_step}</> : null}</span></span>
                 <span className="fl-meta">
                   {l.approval_status === 'Pending' ? <span className="badge b-warn">Needs approval</span> : l.priority ? <span className={`badge ${l.priority === 'Apply' ? 'b-ok' : 'b-info'}`}>{l.priority}</span> : null}
-                  {l.fit_score != null ? <span className="badge b-neu">Fit {l.fit_score}</span> : null}
                   <span className={dl !== null && dl <= 7 ? 'due urgent' : 'muted'}>{l.deadline ? `${fmtDate(l.deadline)}${dl !== null ? ` · ${dl} d` : ''}` : 'No deadline'}</span>
-                  <span className="muted">{memberName(l.assigned_to)}</span>
+                  <span className="muted">{l.assigned_to === meId ? 'Me' : memberName(l.assigned_to)}</span>
                 </span>
               </li>
             );

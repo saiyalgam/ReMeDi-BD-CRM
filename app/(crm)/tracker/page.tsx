@@ -142,7 +142,7 @@ export default async function TrackerPage({ searchParams }: { searchParams: SP }
         <section className="card tbl-card">
           <div className="tbl-wrap">
             <table className="tbl tracker-tbl">
-              <thead><tr><th>S. No.</th><th>Name of the project</th><th>Category</th><th className="r">Size (₹ Cr)</th><th>Present state</th><th>Lead owner</th><th>Geography</th><th>Details</th><th>Next step</th><th>Partner(s)</th><th className="r">Fit</th><th>Deadline</th></tr></thead>
+              <thead><tr><th>S. No.</th><th>Name of the project</th><th>Category</th><th className="r">Size (₹ Cr)</th><th>Present state</th><th>Lead owner</th><th>Geography</th><th>Details</th><th>Next step</th><th>Partner(s)</th><th>Deadline</th></tr></thead>
               <tbody>
                 {rows.length ? rows.map((l, i) => {
                   const st = trackerStatus(l); const c = crore(l.amount);
@@ -158,7 +158,6 @@ export default async function TrackerPage({ searchParams }: { searchParams: SP }
                       <td className="clip">{l.summary || '—'}</td>
                       <td className="clip">{l.next_step || '—'}</td>
                       <td>{l.suggested_partner || '—'}</td>
-                      <td className="r">{l.fit_score ?? '—'}</td>
                       <td>{l.deadline ? fmtDate(l.deadline) : '—'}</td>
                     </tr>
                   );

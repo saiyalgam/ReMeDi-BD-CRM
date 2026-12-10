@@ -9,14 +9,14 @@ export const CLOSED_TRACKER: TrackerStatus[] = ['Lost', 'No-Go', 'Tanked'];
 
 /** Stage colours from the design system (background / text). */
 export const STATUS_COLOR: Record<TrackerStatus, { bg: string; fg: string }> = {
-  'Lead Identified': { bg: '#BFE77D', fg: '#233804' },
-  'Under Consideration': { bg: '#BFE77D', fg: '#233804' },
-  'In Process': { bg: '#A6C7FF', fg: '#0B2D6B' },
-  'Negotiation': { bg: '#FED591', fg: '#5C3500' },
-  'Won': { bg: '#C6BBF9', fg: '#2E1E6B' },
-  'Lost': { bg: '#D0D5DD', fg: '#344054' },
-  'No-Go': { bg: '#98A2B3', fg: '#101828' },
-  'Tanked': { bg: '#E0261B', fg: '#FFFFFF' }
+  'Lead Identified': { bg: 'var(--st-new)', fg: 'var(--st-new-fg)' },
+  'Under Consideration': { bg: 'var(--st-new)', fg: 'var(--st-new-fg)' },
+  'In Process': { bg: 'var(--st-proc)', fg: 'var(--st-proc-fg)' },
+  'Negotiation': { bg: 'var(--st-neg)', fg: 'var(--st-neg-fg)' },
+  'Won': { bg: 'var(--st-won)', fg: 'var(--st-won-fg)' },
+  'Lost': { bg: 'var(--st-closed)', fg: 'var(--st-closed-fg)' },
+  'No-Go': { bg: 'var(--st-nogo)', fg: 'var(--st-nogo-fg)' },
+  'Tanked': { bg: 'var(--st-tanked)', fg: 'var(--st-tanked-fg)' }
 };
 
 const FROM_STAGE: Record<Stage, TrackerStatus> = {
