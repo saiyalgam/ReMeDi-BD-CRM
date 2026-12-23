@@ -62,7 +62,7 @@ try {
   for (const [s, t] of plan.filter(([s]) => s === 'public').reverse()) await dst.query(`delete from ${q(s)}.${q(t)}`);
   for (const [s, t] of plan) {
     const dcols = new Set((await colsOf(dst, s, t)).map(c => c.column_name));
-    const scols = (await colsOf(src, s, t)).map(c => c.column_name).filter(c => dcols.has(c));
+    const scols = (await colsOf(src, s, t)).map(c => c.column_name).filter(c => dcols.has(c) && !(s === 'public' && t === 'lead_messages' && c === 'file_id'));
     if (!scols.length) continue;
     const rows = (await src.query(`select ${scols.map(q).join(', ')} from ${q(s)}.${q(t)}`)).rows;
     if (s === 'auth') await dst.query(`delete from ${q(s)}.${q(t)} where ${t === 'users' ? 'id' : 'user_id'} = any($1::uuid[])`, [rows.map(r => r[t === 'users' ? 'id' : 'user_id'])]);

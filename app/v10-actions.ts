@@ -14,8 +14,12 @@ const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 export async function chatPollAction(leadId: number, afterId: number): Promise<Result<LeadMessage[]>> {
   try { return { ok: true, data: await listMessages(await webActor(), Number(leadId), Number(afterId) || 0) }; } catch (e) { return { ok: false, error: msg(e) }; }
 }
-export async function chatPostAction(leadId: number, body: string, replyTo: number | null): Promise<Result<LeadMessage>> {
-  try { return { ok: true, data: await postMessage(await webActor(), Number(leadId), String(body), replyTo ? Number(replyTo) : null) }; } catch (e) { return { ok: false, error: msg(e) }; }
+export async function chatPostAction(leadId: number, body: string, replyTo: number | null, fileId: number | null = null): Promise<Result<LeadMessage>> {
+  try {
+    const a = await webActor();
+    const m = await postMessage(a, Number(leadId), String(body), replyTo ? Number(replyTo) : null, fileId ? Number(fileId) : null);
+    return { ok: true, data: (await listMessages(a, Number(leadId), m.id - 1, 5)).find(x => x.id === m.id) || m };
+  } catch (e) { return { ok: false, error: msg(e) }; }
 }
 export async function chatChangeAction(id: number, op: 'edit' | 'delete', body: string): Promise<Result> {
   try { await changeMessage(await webActor(), Number(id), op === 'delete' ? 'delete' : 'edit', String(body || '')); return { ok: true }; } catch (e) { return { ok: false, error: msg(e) }; }

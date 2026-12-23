@@ -7,9 +7,9 @@ import { useRouter } from 'next/navigation';
 import { fileCompleteAction, fileDeleteAction, filePrepareAction } from '@/app/v10-actions';
 import { FILE_MAX_BYTES, FILE_TYPES, type LeadFile } from '@/lib/types';
 
-const size = (b: number) => (b > 1048576 ? `${(b / 1048576).toFixed(1)} MB` : b > 1024 ? `${Math.round(b / 1024)} kB` : `${b} B`);
+export const size = (b: number) => (b > 1048576 ? `${(b / 1048576).toFixed(1)} MB` : b > 1024 ? `${Math.round(b / 1024)} kB` : `${b} B`);
 
-function put(url: string, file: File, headers: Record<string, string>, onProgress: (p: number) => void): Promise<void> {
+export function put(url: string, file: File, headers: Record<string, string>, onProgress: (p: number) => void): Promise<void> {
   return new Promise((resolve, reject) => {
     const x = new XMLHttpRequest();
     x.open('PUT', url);

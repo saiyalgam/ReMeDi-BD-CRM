@@ -31,11 +31,11 @@ const newOpps: TourStep[] = [
 ];
 const opportunity: TourStep[] = [
   { href: '/leads/{lead}', target: 'lead-head', title: 'An opportunity, at a glance', body: 'Reference number, type, title and buyer, then the facts that matter: current deadline (amendments show here once verified), value, owner, stage and our role. Below are four separate questions — is the lead correct, are we eligible, should we bid, do we need a partner — and the stage stepper.' },
-  { href: '/leads/{lead}', target: 'lead-tabs', title: 'Ten tabs, one record', body: 'Overview, Chat, Source & amendments, Eligibility (clause by clause), Fit & risk, Go / No-go, Partners, Documents (with files), Tasks, Proposal and Activity (the full history). Numbers on a tab mean something there needs attention.' },
+  { href: '/leads/{lead}', target: 'lead-tabs', title: 'Three main sections', body: 'Open Overview, Eligibility & Requirements or Tasks & Documents. More holds Source & amendments, Fit & risk, Go / No-go, Partners, Proposal and History. Discussion is available beside every section.' },
   { href: '/leads/{lead}?tab=overview', target: 'role-card', title: 'Our role and lead organization', body: 'Say who leads the bid or application and what we do in it. Pick “Other” to type your own role, or to name another lead organization (e.g. a university or NGO) with its type. Saved changes appear in Activity.' },
   { href: '/leads/{lead}?tab=overview', target: 'input-panel', title: 'Request input', body: 'Stuck on a question? Press Request input, tick one or more people, write the question and keep or remove the due date (two days ahead by default). Each person answers Yes, pursue / No / Need more info with a note. Their answers show here and in Activity. They are advice, not a Go approval. Only you can withdraw your request.' },
-  { href: '/leads/{lead}?tab=chat', target: 'chat', title: 'Chat (instead of WhatsApp)', body: 'Talk about this opportunity in one place. Type @ and a first name (or use @ Mention) to bring someone in: they see it in My follow-ups. Reply to a message, or edit and delete your own. It refreshes every 5 seconds, so two people can talk live. Ctrl / ⌘ + Enter sends.' },
-  { href: '/leads/{lead}?tab=documents', target: 'files', title: 'Files', body: 'Attach the tender PDF, annexures, your proposal, photos or a short video (up to 50 MB; PDF, Office, images, CSV, ZIP, MP4/WebM, MP3). Files go to private storage. Download opens a link that works for 60 seconds. Restricted files (financial, banking, personal) are visible only to roles allowed to see restricted documents. Above the files: the tender-document register and the Google Drive folder.' },
+  { href: '/leads/{lead}?tab=overview', target: 'chat', title: 'Discussion', body: 'Talk about this opportunity in one place. Type @ and a first name (or use @ Mention) to bring someone in: they see it in My follow-ups. Reply to a message, or edit and delete your own. It refreshes every 5 seconds, so two people can talk live. Ctrl / ⌘ + Enter sends.' },
+  { href: '/leads/{lead}?tab=work', target: 'files', title: 'Files', body: 'Attach the tender PDF, annexures, your proposal, photos or a short video (up to 50 MB; PDF, Office, images, CSV, ZIP, MP4/WebM, MP3). Files go to private storage. Download opens a link that works for 60 seconds. Restricted files (financial, banking, personal) are visible only to roles allowed to see restricted documents. Find the tender-document register and Google Drive folder in Tasks & Documents.' },
   { href: '/leads/{lead}?tab=eligibility', target: 'tab-body', title: 'Eligibility, clause by clause', body: 'Add each requirement from the tender (turnover, experience, certificates…) and mark it Meets, Does not meet, Partner may cover or Needs clarification, with evidence from the knowledge base. “Meets directly” cannot be set while a mandatory clause is unmet.' },
   { href: '/leads/{lead}?tab=decision', target: 'tab-body', title: 'Go / No-go', body: 'Anyone allowed can recommend Go or No-go with a reason; someone with approval rights approves or returns it. “In preparation” and later stages need an approved Go.' }
 ];
@@ -48,8 +48,8 @@ export const TOURS: Record<TourKey, Tour> = {
       WELCOME('Here is what changed in this release, in about three minutes.'),
       { target: 'nav-newopps', title: 'New Opportunities', body: 'Replaces Crawler intake. Crawler and imported leads, sorted by fit, with filters and an Add to Work button.' },
       { href: '/', target: 'awaiting', title: 'Awaiting your input', body: 'When someone asks you a question on an opportunity, it appears at the top of your Dashboard. Answer right there: Yes, pursue / No / Need more info.' },
-      { href: '/leads/{lead}?tab=chat', target: 'chat', title: 'Chat on every opportunity', body: 'A Chat tab on every record, with @mentions, replies and edits. Use it instead of the WhatsApp group so decisions stay with the opportunity.' },
-      { href: '/leads/{lead}?tab=documents', target: 'files', title: 'Files', body: 'Upload files to an opportunity; they are stored privately and downloaded with a short-lived link.' },
+      { href: '/leads/{lead}?tab=overview', target: 'chat', title: 'Discussion on every opportunity', body: 'The Discussion column includes @mentions, replies and edits. Use Attach to send a file with a message.' },
+      { href: '/leads/{lead}?tab=work', target: 'files', title: 'Files', body: 'Upload files to an opportunity; they are stored privately and downloaded with a short-lived link.' },
       { href: '/profile', target: 'profile-picture', title: 'Your picture', body: 'Choose initials with a colour, an illustrated character, or a photo. In lists you see yourself as “Me”.' },
       { href: '/profile', target: 'tokens', title: 'API tokens (optional)', body: 'Only if you use scripts or tools: a personal token lets them read or post as you, limited to the scopes you tick and to what your role allows. Shown once; revoke any time.' },
       DONE('Each role has its own detailed tour on the Help page. Start with yours.')
@@ -60,14 +60,14 @@ export const TOURS: Record<TourKey, Tour> = {
     summary: 'Your day: find and add leads, review new opportunities, own them, ask for input, chat, files, tasks and follow-ups.',
     steps: [
       WELCOME('This walkthrough shows a BD Executive’s whole day in the CRM: what you can do, and how to add new things. About ten minutes.'),
-      { href: '/', target: 'focus', title: 'Your Dashboard', body: 'The top qualified leads to decide on (approvals first, then priority and closing date), anything people asked you, and recent activity. Most days start here.' },
+      { href: '/', target: 'focus', title: 'Your Home', body: 'Start with your work in deadline order and any requests waiting for your input. Open Work for the full list.' },
       ...nav,
-      { href: '/leads/new', target: 'new-lead-form', title: 'Add a lead by hand', body: 'Heard about a tender on WhatsApp, from a client or on GeM? Fill the title, type and category; everything else is optional (the link can be NA). Press Add. It gets a reference number and waits in New Opportunities like a crawler lead. For many rows at once, use Quick Add → Import.' },
+      { href: '/leads/new', target: 'new-lead-form', title: 'Add a lead by hand', body: 'Heard about a tender on WhatsApp, from a client or on GeM? Fill the title, type and category; everything else is optional (the link can be NA). Press Add. It gets a reference number and waits in New Opportunities like a crawler lead. For many rows at once, use + New → Import.' },
       ...newOpps,
       ...opportunity,
       { href: '/leads/{lead}', target: 'owner-card', title: 'Take it, or give it back', body: 'If nobody owns an opportunity you can take it. You can give back your own. Moving work between other people is for managers.' },
       { href: '/leads/{lead}', target: 'stage-card', title: 'Move the stage', body: 'Identified → Screening → Under consideration → Partnering → In preparation → Submitted → Clarification → Won / Lost / Dropped / Banked. The stage is the one thing everyone reads, so keep it current.' },
-      { href: '/leads/{lead}?tab=tasks', target: 'tab-body', title: 'Tasks', body: 'Break the work down: “get CA turnover certificate”, “ask partner for experience letter”. Give each task an owner and due date; finishing one needs a short note. Your open tasks are also under Tasks in the menu.' },
+      { href: '/leads/{lead}?tab=work', target: 'tab-body', title: 'Tasks', body: 'Break the work down: “get CA turnover certificate”, “ask partner for experience letter”. Give each task an owner and due date; finishing one needs a short note. Your open tasks are also under Tasks in the menu.' },
       { href: '/tracker', target: 'nav-tracker', title: 'Lead Tracker', body: 'The BD workbook as a board: drag a card from Lead Identified to Won, filter by category, owner, size or geography, and switch to Table view for the spreadsheet layout.' },
       { href: '/followups', target: 'bell', title: 'Keep your follow-ups clear', body: 'Each morning, open My follow-ups and work down the Overdue and Today groups. Input requests and @mentions for you are listed first.' },
       DONE('You can replay this tour, or read the outline of every role’s tour, from Help. Questions about permissions go to your admin.')
@@ -78,7 +78,7 @@ export const TOURS: Record<TourKey, Tour> = {
     summary: 'Review and assign, verify deadline changes, keep the review queue empty, use input requests and chat with the team.',
     steps: [
       WELCOME('This walkthrough is for VPs and GMs who keep the pipeline moving: assign work, verify changes, and help the team decide. About eight minutes.'),
-      { href: '/', target: 'focus', title: 'Your Dashboard', body: 'Qualified leads to decide on, approvals waiting, questions for you, and team activity.' },
+      { href: '/', target: 'focus', title: 'Your Home', body: 'See decisions waiting, unassigned work, amendments and questions that need your input.' },
       ...nav.slice(0, 3),
       ...newOpps,
       { href: '/review', target: 'nav-review', title: 'Review queue', body: 'Everything that needs a person before an opportunity can move on: decisions waiting for approval, deadline amendments to verify, eligibility to review, missing documents, unverified leads and duplicates. Filter by owner; each row opens the right place.' },
@@ -95,12 +95,12 @@ export const TOURS: Record<TourKey, Tour> = {
     summary: 'See what needs a decision, approve Go / No-go, answer input requests, and read the reports.',
     steps: [
       WELCOME('This walkthrough is for leadership: what needs your decision, how to approve, and where to see the whole pipeline. About six minutes.'),
-      { href: '/', target: 'focus', title: 'Your top leads to decide on', body: 'The short list: approvals first, then priority, fit and closing date. Everything else is one click away.' },
+      { href: '/', target: 'focus', title: 'Decisions waiting', body: 'Open a recommendation and review the Go / No-go decision. Items closing soon appear on the same page.' },
       { href: '/', target: 'awaiting', title: 'Questions for you', body: 'When the team asks for your view, it appears here. Answer in one click with a short note — it is advice, the Go / No-go stays a separate approval.' },
       { href: '/review', target: 'nav-review', title: 'Approvals', body: 'The Review queue’s “Waiting on approval” tab lists every Go / No-go recommendation. Open one, read the reason and the eligibility summary, then approve or return it with a question.' },
       { href: '/leads/{lead}?tab=decision', target: 'tab-body', title: 'Approve or return', body: 'On the Go / No-go tab you see who recommended what and why. Approve, or return it with the one thing you need answered.' },
-      { href: '/leads/{lead}?tab=chat', target: 'chat', title: 'Chat', body: 'Ask the owner directly on the opportunity instead of WhatsApp: @mention them. The conversation stays with the record.' },
-      { href: '/leads/{lead}?tab=documents', target: 'files', title: 'Restricted files', body: 'Your role can see restricted files (financial, banking, personal). Others do not even see that they exist.' },
+      { href: '/leads/{lead}?tab=overview', target: 'chat', title: 'Chat', body: 'Ask the owner directly on the opportunity instead of WhatsApp: @mention them. The conversation stays with the record.' },
+      { href: '/leads/{lead}?tab=work', target: 'files', title: 'Restricted files', body: 'Your role can see restricted files (financial, banking, personal). Others do not even see that they exist.' },
       { href: '/reports', target: 'nav-reports', title: 'Reports', body: 'Pipeline health, conversion, proposals by person, No-go reasons and workload, for any period. Export or print from the top right.' },
       { href: '/tracker', target: 'nav-tracker', title: 'Lead Tracker', body: 'The board view of the whole pipeline with counts and ₹ value by status.' },
       ...nav.slice(3),

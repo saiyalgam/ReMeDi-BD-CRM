@@ -2,6 +2,14 @@
 
 Prepared 15 October 2026 for Neurosynaptic Communications Pvt. Ltd. (NCPL). Read this with `README.md` (deployment) and `supabase/update-3.sql` (database).
 
+## Update 11 — Work CRM Phase 1
+
+- Home and Work use the existing session, role permissions and opportunity records. The old dashboard remains at /pipeline-overview under More. Work uses verified opportunities and retains overdue open items.
+- Team shows only opportunities and requests accessible to the signed-in viewer. Owners are assessed against the current access list on Admin Home.
+- The Update 11 migration adds private sharing and Discussion attachments. Input requests create any private invitations and recipient rows in one database operation. The staging copy leaves attachment pointers empty because storage files are excluded.
+- Local verification covered the four Home tiers, Work and Team access, private creation and visibility, legacy item links, and Discussion attachment upload, poll and download across two demo sessions. The Next.js build, TypeScript and six existing tests passed.
+- Before release, complete staging checks for row-level security, real Supabase Storage, role mapping and live-browser tour and layout checks.
+
 ## 1. What existed and what was reused
 
 **Stack (verified in the repository):** Next.js 16 App Router, React 19, TypeScript, Supabase (Postgres, row-level security, magic-link sign-in), n8n crawler posting to `/api/ingest`, daily news cron on Vercel. No new framework or ORM was added and no new npm dependency.

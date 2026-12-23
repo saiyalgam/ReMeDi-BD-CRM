@@ -1,4 +1,4 @@
-# Release v2 (update 9): staging first, then production
+# Release v2 through Update 11: staging first, then production
 
 One codebase, two levels. The **code is the same**; only the settings (`.env.local` on your computer, Environment Variables in Vercel) decide which database it talks to.
 
@@ -10,7 +10,7 @@ One codebase, two levels. The **code is the same**; only the settings (`.env.loc
 | Banner | Blue **STAGING** bar on every page | None |
 | Git branch | `staging` | `main` |
 
-Nothing you do on staging can reach the live CRM: different project, different keys, and the copy script opens the live database read-only.
+See [Release architecture](RELEASE_ARCHITECTURE.md) for the feature branch workflow, test identities and database boundaries. Check that the staging app uses the staging Supabase URL and keys. The banner identifies the environment setting.
 
 ---
 
@@ -28,9 +28,10 @@ Nothing you do on staging can reach the live CRM: different project, different k
 - **API with personal tokens** (Profile → API tokens): scoped, expiring, revocable; see `API.md`.
 - Includes the earlier unpushed fixes (Private lead type, System integrator / Private company categories, NA link, declarations) and `update-8.sql`.
 
-Database changes, both rerunnable and never deleting data:
+Database changes are rerunnable and preserve existing CRM records.
 - `supabase/update-9.sql`: new columns on `leads` and `profiles`; tables `input_requests`, `input_request_recipients`.
-- `supabase/update-10.sql`: tables `lead_messages` (chat), `lead_files` (files), `api_tokens`; the private storage bucket `opportunity-files`. All with row-level security.
+- `supabase/update-10.sql`: tables `lead_messages` (chat), `lead_files` (files), `api_tokens` and the private `opportunity-files` bucket.
+- `supabase/update-11.sql`: private opportunities, invitations and Discussion attachments. The app adds Home by tier, Work, the Team board and Company Documents. Existing opportunities default to Team.
 
 ---
 
@@ -38,20 +39,14 @@ Database changes, both rerunnable and never deleting data:
 
 ### 1. Create the staging database (once)
 1. Supabase → **New project** → name `remedi-crm-staging`, same region as live. Note the database password.
-2. Staging project → **SQL Editor** → run these files from the `supabase` folder, in order, one at a time: `schema.sql`, `update-2.sql`, `update-3.sql`, `update-4.sql`, `update-5.sql`, `update-6.sql`, `update-7.sql`, `update-8.sql`, `update-9.sql`, `update-10.sql`.
+2. Staging project → **SQL Editor** → run these files from the `supabase` folder, in order, one at a time: `schema.sql`, `update-2.sql`, `update-3.sql`, `update-4.sql`, `update-5.sql`, `update-6.sql`, `update-7.sql`, `update-8.sql`, `update-9.sql`, `update-10.sql`, `update-11.sql`.
 3. Staging project → **Authentication → URL Configuration** → Site URL `http://localhost:3000`, and add `http://localhost:3000/**` to Redirect URLs.
 
-### 2. Copy the live data into staging (repeat whenever you want fresh data)
-In each Supabase project: **Project Settings → Database → Connection string → Session pooler → URI** (replace `[YOUR-PASSWORD]`).
+### 2. Prepare representative staging data
 
-Windows PowerShell, in the CRM folder:
-```powershell
-npm install --no-save pg
-$env:PROD_DB_URL    = "postgresql://postgres.<LIVE-ref>:<password>@aws-0-<region>.pooler.supabase.com:5432/postgres"
-$env:STAGING_DB_URL = "postgresql://postgres.<STAGING-ref>:<password>@aws-0-<region>.pooler.supabase.com:5432/postgres"
-node scripts/copy-prod-to-staging.mjs
-```
-Chat is copied; API tokens and files are not (tokens are secrets of each environment, and the file contents live in live storage). It asks you to type the staging project ref, empties the CRM tables in **staging only**, copies users and all CRM tables, and continues the reference numbers. Close the PowerShell window afterwards so the passwords are gone.
+Use a masked snapshot of approved CRM records and staging-only test identities. Preserve the role assignments, ownership and private sharing relationships needed for testing.
+
+The existing copy script is for a full refresh. It resets matching tables in the destination and includes production Auth user and identity records. See [Release architecture](RELEASE_ARCHITECTURE.md#test-with-a-copy-of-users-work) before choosing a refresh approach.
 
 ### 3. Run the new code against staging
 ```powershell
@@ -65,6 +60,13 @@ npm start                        # http://localhost:3000
 Sign in with your usual email (the link comes from the staging project). You should see the blue **STAGING** bar.
 
 ### 4. Test checklist (staging)
+
+- [ ] Confirm who should be CXO, Manager, BDO and Admin in **Users & access** before go-live.
+- [ ] Open Home as each tier. Check the Work filters, verified items, the Board link, Team access and Company Documents. Expand **More** to find older views and Help.
+- [ ] Create a Private opportunity. Its creator, owner, invitee and an Admin can open it. An uninvited Manager sees no item, title, messages or counts in Home, Work, Team, search or the API.
+- [ ] Ask for input on a private item. Confirm that the recipient can open it and respond. Remove their invitation and confirm access is withdrawn.
+- [ ] In two browser sessions, send a Discussion message with a sample file. Confirm the second user sees it, downloads it and can find the file in **Tasks & Documents**. Confirm an outside user gets 404 and only a permitted user sees restricted files.
+- [ ] Check the three item tabs and **More** in dark and light themes at desktop and phone widths.
 - [ ] STAGING bar shows on every page.
 - [ ] **New Opportunities**: list sorted by fit; each filter chip narrows the list; *Crawler suggestion, not verified* box shows.
 - [ ] **Add to Work** with *Other* role and no text → browser stops you; with text → "Added to Work", it moves to *Added to Work*, stage *Screening*, owner set, history shows "Our role: …".
@@ -88,15 +90,9 @@ Optional: Vercel → Settings → Environment Variables → add the **staging** 
 
 1. [ ] Supabase **live** project → Database → Backups: a backup or point-in-time restore is available.
 2. [ ] Vercel → Production env vars: **no** `DEMO_MODE`, **no** `APP_ENV`.
-3. [ ] Live project → SQL Editor → run `supabase/update-8.sql` (if not run yet), then `supabase/update-9.sql`, then `supabase/update-10.sql`.
+3. [ ] Live project → SQL Editor → run `supabase/update-8.sql` (if not run yet), then `supabase/update-9.sql`, `supabase/update-10.sql`, and `supabase/update-11.sql`.
    Check: Table Editor shows `input_requests`, `input_request_recipients`, `lead_messages`, `lead_files` and `api_tokens` with RLS enabled; Storage shows the private bucket `opportunity-files`; `leads` has `our_role`, `our_role_other`, `lead_applicant`; `profiles` has `avatar_kind`.
-4. [ ] Push the code:
-   ```powershell
-   git checkout main
-   git merge staging
-   git push origin main
-   ```
-   Vercel builds and deploys.
+4. [ ] Open a pull request from staging to main. Merge after the staging review and GitHub checks pass. Vercel deploys the production branch.
 5. [ ] Open the live CRM: no STAGING bar; New Opportunities and Request input work; the product tour shows once with the new steps.
 6. [ ] Tell the team: questions for them now appear at the top of the Dashboard; click your initials to set a picture.
 

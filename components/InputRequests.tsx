@@ -8,10 +8,10 @@ import { ANSWERS, type InputRequest, type Member } from '@/lib/types';
 const plusDays = (n: number) => { const d = new Date(todayIST() + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 
 /** "Request input" form: one or more people, a question, an optional due date (default two days ahead). */
-export function RequestInputForm({ leadId, members, meId, ret }: { leadId: number; members: Member[]; meId: string; ret: string }) {
+export function RequestInputForm({ leadId, members, meId, ret, open }: { leadId: number; members: Member[]; meId: string; ret: string; open?: boolean }) {
   const people = members.filter(m => m.id !== meId);
   return (
-    <details className="reqform">
+    <details className="reqform" open={open}>
       <summary className="btn"><Icon name="ask" />Request input</summary>
       <form action={requestInputAction} className="reqform-body">
         <input type="hidden" name="lead_id" value={leadId} /><input type="hidden" name="return" value={ret} />
@@ -76,13 +76,13 @@ export function RequestCard({ r, members, meId, ret, title }: { r: InputRequest;
 }
 
 /** The panel on an opportunity: open requests first, then answered ones. */
-export function InputPanel({ leadId, requests, members, meId, ret }: { leadId: number; requests: InputRequest[]; members: Member[]; meId: string; ret: string }) {
+export function InputPanel({ leadId, requests, members, meId, ret, showForm }: { leadId: number; requests: InputRequest[]; members: Member[]; meId: string; ret: string; showForm?: boolean }) {
   const open = requests.filter(r => r.recipients.some(x => x.status === 'Pending'));
   const answered = requests.filter(r => !open.includes(r));
   return (
     <section className="card" aria-labelledby="input-h" data-tour="input-panel">
       <header><div><h2 id="input-h">Input requests</h2><p>Ask people for their view before you propose Go / No-go. Answers are advice.</p></div>{open.length ? <Badge tone="q">{open.length} open</Badge> : null}</header>
-      <RequestInputForm leadId={leadId} members={members} meId={meId} ret={ret} />
+      <RequestInputForm open={showForm || undefined} leadId={leadId} members={members} meId={meId} ret={ret} />
       {open.map(r => <RequestCard key={r.id} r={r} members={members} meId={meId} ret={ret} />)}
       {answered.length ? (
         <details><summary className="muted" style={{ cursor: 'pointer' }}>{answered.length} answered request{answered.length === 1 ? '' : 's'}</summary>

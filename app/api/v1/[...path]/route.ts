@@ -1,6 +1,7 @@
 // update 10: the CRM's token-protected API (v1). Every route needs "Authorization: Bearer rmd_…" (a personal token made
 // on the Profile page). A call is allowed only when the token has the route's scope AND its owner's current CRM role
 // has the matching permission. Nothing here is public. Full reference: API.md.
+import { assertCanSeeLead, filterVisible } from '@/lib/privacy';
 import { NextResponse } from 'next/server';
 import { NotAllowed } from '@/lib/data';
 import { BadInput, NotFound, need, type Actor } from '@/lib/actor';
@@ -40,7 +41,7 @@ async function body(req: Request): Promise<Record<string, unknown>> {
 
 // Fields an API client may see. Contact details and money fields stay inside the CRM.
 const PUBLIC_FIELDS = ['id', 'ref_code', 'title', 'lead_type', 'category', 'funder_buyer', 'country', 'deadline', 'url', 'stage', 'verification',
-  'eligibility_status', 'decision', 'approval_status', 'assigned_to', 'our_role', 'our_role_other', 'lead_applicant', 'next_step', 'summary', 'updated_at'] as const;
+  'eligibility_status', 'decision', 'approval_status', 'assigned_to', 'our_role', 'our_role_other', 'lead_applicant', 'next_step', 'summary', 'visibility', 'updated_at'] as const;
 const pick = (l: Partial<Lead>) => {
   const o: Record<string, unknown> = {};
   for (const k of PUBLIC_FIELDS) o[k] = (l as Record<string, unknown>)[k] ?? null;
@@ -58,6 +59,7 @@ async function opportunities(a: Actor, q: URLSearchParams) {
   let rows: Lead[];
   if (isDemo()) rows = demo().leads;
   else rows = (await supabaseAdmin().from('leads').select('*').order('deadline', { ascending: true, nullsFirst: false }).limit(2000)).data as Lead[] || [];
+  rows = await filterVisible(a, rows);
   return rows.filter(l => (!mine || l.assigned_to === a.userId)
       && (status === 'all' || (status === 'new' ? l.verification === 'Unverified' : !closed.includes(l.stage) && l.verification !== 'Incorrect' && l.verification !== 'Duplicate'))
       && (!search || `${l.ref_code} ${l.title} ${l.funder_buyer} ${l.ref_no}`.toLowerCase().includes(search)))
@@ -67,6 +69,7 @@ async function opportunity(a: Actor, id: number) {
   need(a, 'opp.read', 'read opportunities');
   const l = isDemo() ? demo().leads.find(x => x.id === id) : (await supabaseAdmin().from('leads').select('*').eq('id', id).maybeSingle()).data as Lead | null;
   if (!l) throw new NotFound('Opportunity not found.');
+  await assertCanSeeLead(a, id);
   return pick(l);
 }
 
@@ -81,7 +84,7 @@ const ROUTES: Route[] = [
   } },
   { method: 'POST', pattern: 'opportunities/:id/messages', scope: 'chat:write', run: async (a, p, req) => {
     const b = await body(req);
-    return ok(await postMessage(a, int(p.id), String(b.body ?? ''), b.reply_to ? int(String(b.reply_to)) : null), 201);
+    return ok(await postMessage(a, int(p.id), String(b.body ?? ''), b.reply_to ? int(String(b.reply_to)) : null, b.file_id ? int(String(b.file_id)) : null), 201);
   } },
   { method: 'PATCH', pattern: 'messages/:id', scope: 'chat:write', run: async (a, p, req) => {
     const b = await body(req);

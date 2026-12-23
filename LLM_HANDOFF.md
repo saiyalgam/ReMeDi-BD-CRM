@@ -79,7 +79,7 @@ proxy.ts                        auth gate (Supabase session refresh, redirect to
 supabase/schema.sql             base schema: access_list, profiles, leads, activity, ingest…
 supabase/update-2.sql           team-review changes
 supabase/update-3.sql           workflow + permissions + audit + export-log policy
-supabase/update-9.sql           v2: our role + lead organization, profile pictures, input requests (latest)
+supabase/update-9.sql           v2: our role + lead organization, profile pictures, input requests
 lib/requests.ts                 v2: input requests + avatars (demo + Supabase paths)
 app/v9-actions.ts               v2: Add to Work, role, Request input, answer, withdraw, avatar
 components/InputRequests.tsx    v2: Request input form, request cards, panel
@@ -107,9 +107,15 @@ lib/exports.ts                  export builders per screen + logExport()
 lib/google.ts                   Calendar template URL; Chat incoming webhook (off by default)
 app/actions.ts                  all server actions (every one starts with a permission check)
 app/(crm)/layout.tsx            shell: rail navigation, counts, demo banner, print header
-app/(crm)/page.tsx              CEO dashboard
+app/(crm)/page.tsx              Update 11 Home screens by tier
+app/(crm)/pipeline-overview     Previous dashboard, reachable under More
+app/(crm)/work, lib/work.ts     Verified Work list, filters, sorting and work status
+app/(crm)/team/board            Team workload with tier and visibility checks
 app/(crm)/leads/page.tsx        pipeline (filters, saved views, bulk actions)
-app/(crm)/leads/[id]/page.tsx   opportunity record header; tabs.tsx has the 10 tabs
+app/(crm)/leads/[id]/page.tsx   Three main tabs, More menu and Discussion
+supabase/update-11.sql          Private visibility, lead_viewers, attachments and atomic private input requests
+lib/privacy.ts, lib/sharing.ts  Shared privacy checks and invitation changes
+components/ChatPanel.tsx       Discussion with signed file attachments
 app/(crm)/review|intake|tasks|my|activity|partners|knowledge|reports|team|strategy|news
 app/(crm)/settings/*            permissions matrix, scoring, integrations, spreadsheet import
 app/export/[kind]/route.ts      Excel/CSV downloads (outside /api so the auth gate covers it)

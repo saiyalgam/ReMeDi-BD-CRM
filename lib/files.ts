@@ -14,6 +14,7 @@ import { BadInput, NotFound, dbFor, has, need, type Actor } from './actor';
 import { supabaseAdmin } from './supabase/admin';
 import { pinSecret } from './pin-cookie';
 import { FILE_MAX_BYTES, FILE_TYPES, type LeadFile } from './types';
+import { assertCanSeeLead } from './privacy';
 
 export const BUCKET = 'opportunity-files';
 const DEMO_DIR = path.join(os.tmpdir(), 'remedi-crm-demo-files');
@@ -30,6 +31,7 @@ const visible = (a: Actor, f: LeadFile) => f.status !== 'Deleted' && (!f.restric
 
 export async function listFiles(a: Actor, leadId: number): Promise<LeadFile[]> {
   need(a, 'docs.read', 'see files');
+  await assertCanSeeLead(a, leadId);
   if (isDemo()) return (demo().files || []).filter(f => f.lead_id === leadId && f.status === 'Ready' && visible(a, f));
   const db = await dbFor(a);
   let q = db.from('lead_files').select('*').eq('lead_id', leadId).eq('status', 'Ready').order('created_at', { ascending: false });
@@ -45,6 +47,7 @@ async function getFile(a: Actor, id: number): Promise<LeadFile> {
   if (isDemo()) f = (demo().files || []).find(x => x.id === id);
   else { const db = await dbFor(a); f = (await db.from('lead_files').select('*').eq('id', id).maybeSingle()).data as LeadFile | null; }
   if (!f || !visible(a, f)) throw new NotFound('File not found.');
+  await assertCanSeeLead(a, f.lead_id).catch(() => { throw new NotFound('File not found.'); });
   return f;
 }
 
@@ -74,6 +77,7 @@ export async function prepareUpload(a: Actor, leadId: number, meta: { name: stri
   if (!(size > 0 && size <= FILE_MAX_BYTES)) throw new BadInput('Files must be between 1 byte and 50 MB.');
   if (restricted && !canSeeRestricted(a)) throw new BadInput('Your role cannot add restricted files.');
   const note = meta.note ? String(meta.note).trim().slice(0, 500) || null : null;
+  await assertCanSeeLead(a, leadId);
   const storage_path = `${leadId}/${crypto.randomUUID()}-${name.replace(/ /g, '_')}`;
   const now = new Date().toISOString();
   if (isDemo()) {
@@ -98,6 +102,7 @@ export async function completeUpload(a: Actor, id: number): Promise<LeadFile> {
   if (isDemo()) {
     const st = demo(); const f = (st.files || []).find(x => x.id === id);
     if (!f || f.uploaded_by !== a.userId || f.status !== 'Uploading') throw new NotFound('Upload not found.');
+    await assertCanSeeLead(a, f.lead_id);
     const p = demoPath(f);
     if (!fs.existsSync(p)) throw new BadInput('The file has not been uploaded yet.');
     if (fs.statSync(p).size !== f.size_bytes) { fs.rmSync(p, { force: true }); throw new BadInput('The uploaded size does not match. Try again.'); }
@@ -109,6 +114,7 @@ export async function completeUpload(a: Actor, id: number): Promise<LeadFile> {
   const db = await dbFor(a);
   const f = (await db.from('lead_files').select('*').eq('id', id).eq('uploaded_by', a.userId).eq('status', 'Uploading').maybeSingle()).data as LeadFile | null;
   if (!f) throw new NotFound('Upload not found.');
+  await assertCanSeeLead(a, f.lead_id);
   const dir = f.storage_path.split('/').slice(0, -1).join('/'), base = f.storage_path.split('/').pop()!;
   const { data: objs } = await supabaseAdmin().storage.from(BUCKET).list(dir, { search: base, limit: 5 });
   const obj = (objs || []).find(o => o.name === base);

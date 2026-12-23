@@ -7,6 +7,15 @@ A team CRM for the leads your n8n crawler finds: tenders, RFPs and EOIs, grants 
 - **Dashboards** cover the overview, a page for each lead type (Tenders, RFPs & EOIs, Grants, CSR calls), My leads, Needs checking, News, and Team & settings.
 - **Hosting:** the app runs on Vercel, the database and sign-in on Supabase (Postgres). Both have free tiers.
 
+## Update 11 — Work CRM Phase 1
+
+- Home shows a working view for each tier. Work lists verified items with filters for type, owner, status and privacy.
+- New Opportunities is the verification queue. Team shows workload for Managers, CXOs and Admins. Company Documents opens the knowledge base. More holds the older pages, including Pipeline overview.
+- Each opportunity has Overview, Eligibility & Requirements, and Tasks & Documents. Discussion stays on the right on desktop and supports one file per message. Find all files under Tasks & Documents.
+- Pick Team or Private while creating an opportunity. Existing items default to Team. The creator, owner, invited people and admins can see a private item. Asking for input on it invites the recipients.
+
+Apply `supabase/update-11.sql` after Update 10 before using the new code against Supabase. Follow `STAGING_AND_PRODUCTION.md` for verification.
+
 ## What's in this folder
 
 | Path | What it is |

@@ -122,6 +122,9 @@ export interface Lead {
   our_role?: OurRole | null;
   our_role_other?: string | null;
   lead_applicant?: LeadApplicant;
+  // update 11: private items (only owner, creator, invited people and admins see them)
+  visibility?: Visibility;
+  created_by?: string | null;
 }
 
 // ---------------- update 9: our role, lead organization, input requests, avatars ----------------
@@ -388,6 +391,8 @@ export interface Cohort {
 // ---------------- update 10: chat, files, personal API tokens ----------------
 export interface LeadMessage {
   id: number; lead_id: number; author: string; body: string; mentions: string[]; reply_to: number | null; via_api: boolean;
+  file_id?: number | null; // update 11: one attached file (lead_files)
+  file?: MessageFile | null; // filled in when read, only if the reader may see that file
   edited_at: string | null; deleted_at: string | null; created_at: string;
 }
 export interface LeadFile {
@@ -417,3 +422,24 @@ export const SCOPE_INFO: Record<ApiScope, { label: string; perm: string }> = {
   'requests:write': { label: 'Answer input requests sent to you', perm: 'opp.read' }
 };
 export interface ApiToken { id: number; user_id: string; name: string; prefix: string; scopes: ApiScope[]; expires_at: string; last_used_at: string | null; revoked_at: string | null; created_at: string }
+
+// ---------------- update 11: private items, discussion attachments ----------------
+export const VISIBILITIES = ['Team', 'Private'] as const;
+export type Visibility = typeof VISIBILITIES[number];
+export interface LeadViewer { lead_id: number; user_id: string; added_by: string | null; created_at: string }
+
+/** The four levels people see in the app. Permissions still come from org_role (Roles & permissions). */
+export type Tier = 'CXO' | 'Manager' | 'BDO' | 'Admin';
+export function tierOf(orgRole: string | null | undefined, isAdmin: boolean): Tier {
+  if (isAdmin) return 'Admin';
+  if (orgRole === 'CEO' || orgRole === 'CTO') return 'CXO';
+  if (orgRole === 'VP' || orgRole === 'GM') return 'Manager';
+  return 'BDO';
+}
+export const TIER_HELP: Record<Tier, string> = {
+  CXO: 'CEO, CTO: decisions, closing soon, the team',
+  Manager: 'VP, GM: triage, assign, approve',
+  BDO: 'BD Executive: own items, checks, discussion',
+  Admin: 'Runs the system and sees every item, private ones included'
+};
+export interface MessageFile { id: number; name: string; size_bytes: number; mime_type: string }

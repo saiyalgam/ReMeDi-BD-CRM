@@ -60,17 +60,21 @@ Body:      JSON, with Content-Type: application/json
 ### Opportunities
 `GET /opportunities?status=open|new|all&mine=1&q=text&limit=50` (`opportunities:read`)
 - `status=open` (default): not closed, not incorrect or duplicate. `new`: waiting in New Opportunities. `all`: everything.
-- Fields: `id, ref_code, title, lead_type, category, funder_buyer, country, deadline, url, stage, verification, eligibility_status, decision, approval_status, assigned_to, our_role, our_role_other, lead_applicant, next_step, summary, updated_at` (+ `fit_score`, `priority` for new ones).
+- Fields: `id, ref_code, title, lead_type, category, funder_buyer, country, deadline, url, stage, verification, eligibility_status, decision, approval_status, assigned_to, our_role, our_role_other, lead_applicant, next_step, summary, visibility, updated_at` (+ `fit_score`, `priority` for new ones).
 
 `GET /opportunities/{id}` (`opportunities:read`)
+
+`visibility` is `Team` or `Private`. A private opportunity appears only for its owner, creator, invitees and admins. Other users receive `404 not_found` when requesting the item, its messages or files by ID.
 
 ### Chat
 `GET /opportunities/{id}/messages?after={messageId}` (`chat:read`): oldest first; pass the last id you have to get only newer ones (poll every few seconds at most).
 
 `POST /opportunities/{id}/messages` (`chat:write`)
 ```json
-{ "body": "Checked: EMD is ₹7.5 lakh. @Anita", "reply_to": 123 }
+{ "body": "Checked: EMD is ₹7.5 lakh. @Anita", "reply_to": 123, "file_id": 456 }
 ```
+Both `reply_to` and `file_id` are optional. For an attachment, pass the ID of a ready file you uploaded to that same opportunity. One file is supported per message. A message with an attachment can omit `body`. The message includes attachment metadata only for a reader who can access the file.
+
 `@FirstName` mentions are resolved automatically. Messages posted through the API are marked "via API" in the CRM.
 
 `PATCH /messages/{id}` (`chat:write`): `{"body": "new text"}` to edit, `{"delete": true}` to delete. Only the token owner's own messages.
