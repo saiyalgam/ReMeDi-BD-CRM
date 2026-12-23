@@ -13,6 +13,8 @@ import type { SearchPage, SearchRun, SearchTerm } from './types';
 const BASE = 'https://api.firecrawl.dev/v2';
 /** Vercel stops the request at 60 s: begin no new work after this, so results are always saved. */
 const WORK_MS = 28_000;
+/** Searching stops here, so every run has time left to read pages. Searches not reached go first next time. */
+const SEARCH_MS = 11_000;
 const NO_SITES = ['youtube.com', 'facebook.com', 'instagram.com', 'linkedin.com', 'x.com', 'wikipedia.org', 'indiamart.com', 'justdial.com', 'amazon.in', 'quora.com'];
 export const MAX_TRIES = 3;
 
@@ -133,10 +135,10 @@ export async function runSearch(trigger: SearchRun['trigger']): Promise<CrawlRes
     const spare = new Map(st.map(k => [k.slot, k.ok ? k.remaining : 0]));
     const total = () => [...left.values()].reduce((a, b) => a + b, 0);
     /** Runs jobs two at a time per key, always on a key that can still afford one. */
-    const work = async <T,>(jobs: T[], cost: number, what: string, call: (key: string, job: T) => Promise<Answer>, label: (job: T) => string, done: (job: T, a: Answer) => Promise<void>) => {
+    const work = async <T,>(jobs: T[], until: number, cost: number, what: string, call: (key: string, job: T) => Promise<Answer>, label: (job: T) => string, done: (job: T, a: Answer) => Promise<void>) => {
       const queue = [...jobs];
       const lane = async (slot: number) => {
-        while (queue.length && Date.now() - started < WORK_MS && (left.get(slot) || 0) >= cost && (spare.get(slot) || 0) >= cost) {
+        while (queue.length && Date.now() - started < until && (left.get(slot) || 0) >= cost && (spare.get(slot) || 0) >= cost) {
           const job = queue.shift()!;
           left.set(slot, left.get(slot)! - cost); spare.set(slot, spare.get(slot)! - cost);
           const a = await call(secrets[slot - 1]!, job);
@@ -161,7 +163,7 @@ export async function runSearch(trigger: SearchRun['trigger']): Promise<CrawlRes
     // 1. search
     const terms = pickTerms(await allTerms(), total(), now);
     const known = await knownLeadUrls();
-    await work(terms, SEARCH_COST, 'Search', (key, t) => firecrawl(key, '/search', { query: t.query, limit: 10, sources: [{ type: 'web' }], lane: 'instant', tbs: 'qdr:w', excludeDomains: NO_SITES, ...(/india|nhm|national health mission|birac|sanjeevani|state government/i.test(t.query) ? { country: 'IN' } : {}) }), t => t.query, async (t, a) => {
+    await work(terms, SEARCH_MS, SEARCH_COST, 'Search', (key, t) => firecrawl(key, '/search', { query: t.query, limit: 10, sources: [{ type: 'web' }], lane: 'instant', tbs: 'qdr:w', excludeDomains: NO_SITES, ...(/india|nhm|national health mission|birac|sanjeevani|state government/i.test(t.query) ? { country: 'IN' } : {}) }), t => t.query, async (t, a) => {
       if (a.status !== 200) { problems.add('Some searches got no answer'); return; }
       const web = ((a.data.data || {}) as { web?: unknown }).web;
       const rows = new Map<string, SearchPage>();
@@ -179,9 +181,14 @@ export async function runSearch(trigger: SearchRun['trigger']): Promise<CrawlRes
     // 2. read the waiting pages, best-looking first. After two weeks unread, a page moves to "Left out" where anyone can still add it.
     const old = new Date(Date.now() - 14 * 864e5).toISOString(); const queue = await pagesBy('Waiting', 1000);
     for (const p of queue.filter(x => x.found_at < old)) await savePage(p.url_key, { status: 'Skipped', reason: 'Not read: no credits were left for it within two weeks' });
-    const waiting = readOrder(queue.filter(x => x.found_at >= old));
+    const waiting: SearchPage[] = [];
+    for (const p of queue.filter(x => x.found_at >= old)) {   // the rules may have improved since the page was found
+      const w = worthReading(p.title, p.snippet);
+      if (w.ok) waiting.push(p); else await savePage(p.url_key, { status: 'Skipped', reason: w.reason });
+    }
+    waiting.splice(0, waiting.length, ...readOrder(waiting));
     const add: { page: SearchPage; row: Record<string, unknown> }[] = [];
-    await work(waiting, READ_COST, 'Read page', (key, p) => firecrawl(key, '/scrape', { url: p.url, onlyMainContent: true, timeout: 20_000, parsers: [{ type: 'pdf', maxPages: 3 }], formats: [{ type: 'json', schema: READ_SCHEMA, prompt: READ_PROMPT }] }), p => p.url, async (p, a) => {
+    await work(waiting, WORK_MS, READ_COST, 'Read page', (key, p) => firecrawl(key, '/scrape', { url: p.url, onlyMainContent: true, timeout: 20_000, parsers: [{ type: 'pdf', maxPages: 3 }], formats: [{ type: 'json', schema: READ_SCHEMA, prompt: READ_PROMPT }] }), p => p.url, async (p, a) => {
       out.pages_read++;
       const json = ((a.data.data || {}) as { json?: unknown }).json;
       if (a.status !== 200 || !json || typeof json !== 'object') {
@@ -238,12 +245,17 @@ export async function addTerm(query: string): Promise<void> {
 }
 export async function setTerm(id: number, active: boolean): Promise<void> { await requireAdmin(); await saveTerm(id, { active }); }
 
-/** "Add anyway": a page the rules left out goes to New Opportunities for a person to check. */
-export async function addPageAnyway(key: string): Promise<void> {
+/** Pages the rules left out, or that nobody has read yet, go to New Opportunities for a person to check. */
+export async function addPagesAnyway(keys: string[]): Promise<number> {
   await requireAdmin();
-  const p = isDemo() ? demoSearch().pages.find(x => x.url_key === key) : (check(await supabaseAdmin().from('search_pages').select('*').eq('url_key', key).limit(1)) as SearchPage[])[0];
-  if (!p) throw new NotAllowed('That page is no longer in the list.');
-  if (p.status === 'Added') return;
-  await ingestLeads([{ uid: `fc:${p.url_key}`.slice(0, 200), title: p.title || p.url, category: 'Uncategorised', url: p.url, source: 'Firecrawl: added by hand', summary: p.snippet, priority: 'Review', next_step: 'Open the source page: the details were not read automatically.' }], 'Added from the search list');
-  await savePage(key, { status: 'Added', reason: 'Added by hand' });
+  const want = [...new Set(keys)].slice(0, 100);
+  if (!want.length) throw new Error('Tick at least one page first.');
+  const found = isDemo() ? demoSearch().pages.filter(p => want.includes(p.url_key)) : [] as SearchPage[];
+  // small batches: the keys are web addresses and travel in the request line
+  if (!isDemo()) for (let i = 0; i < want.length; i += 10) found.push(...check(await supabaseAdmin().from('search_pages').select('*').in('url_key', want.slice(i, i + 10))) as SearchPage[]);
+  const pages = found.filter(p => p.status !== 'Added');
+  if (!pages.length) throw new NotAllowed('Those pages were already added.');
+  const r = await ingestLeads(pages.map(p => ({ uid: `fc:${p.url_key}`.slice(0, 200), title: p.title || p.url, category: 'Uncategorised', url: p.url, source: 'Firecrawl: added by hand', summary: p.snippet, priority: 'Review', next_step: 'Open the source page: the details were not read automatically.' })), 'Added from the search list');
+  for (const p of pages) await savePage(p.url_key, { status: 'Added', reason: 'Added by hand' });
+  return r.inserted;
 }

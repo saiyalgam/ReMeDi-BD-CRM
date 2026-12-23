@@ -1,6 +1,7 @@
 import Link from 'next/link';
-import { pageAddAction, searchRunAction, termAddAction, termToggleAction } from '@/app/v13-actions';
+import { pagesAddAction, searchRunAction, termAddAction, termToggleAction } from '@/app/v13-actions';
 import { PayButton } from '@/components/PayButton';
+import { TickAll } from '@/components/TickAll';
 import { Badge, Denied, Empty, Notes, PageHead } from '@/components/ui';
 import { getSession, listMembers } from '@/lib/data';
 import { searchOverview } from '@/lib/crawl';
@@ -46,11 +47,11 @@ export default async function SearchPage({ searchParams }: { searchParams: SP })
         <section className="tbl-card">
           <header className="cardhead"><h2>Pages found</h2><p className="muted">Check “Left out” now and then: nothing is dropped without a reason here.</p></header>
           <nav className="qtabs" aria-label="Which pages">{(Object.keys(SHOW) as PageStatus[]).map(s => <Link key={s} className="qtab" href={`/settings/search?show=${s}`} aria-current={show === s ? 'page' : undefined}>{SHOW[s]}{s === 'Waiting' ? <span className="n">{o.waiting}</span> : null}</Link>)}</nav>
+          {show !== 'Added' && o.pages.length ? <form action={pagesAddAction} id="addpages" className="inline tickbar"><input type="hidden" name="show" value={show} /><TickAll form="addpages" /><PayButton busy="Adding…">Add ticked pages</PayButton><span className="hint-text">They go in unread, so someone has to check each one.</span></form> : null}
           <div className="tbl-wrap"><table className="tbl">
-            <thead><tr><th>Page</th><th>Why</th><th>Found</th><th></th></tr></thead>
+            <thead><tr>{show !== 'Added' ? <th><span className="sr-only">Tick</span></th> : null}<th>Page</th><th>Why</th><th>Found</th></tr></thead>
             <tbody>{o.pages.map(p => (
-              <tr key={p.url_key}><td className="t" style={{ minWidth: 260 }}><a href={p.url} target="_blank" rel="noreferrer">{p.title || p.url}</a><div className="sub">{p.url_key.split('/')[0]}</div></td><td>{p.reason || 'To be read'}</td><td>{ago(p.found_at)}</td>
-                <td className="acts">{p.status !== 'Added' && p.reason !== 'Already in the CRM' ? <form action={pageAddAction}><input type="hidden" name="key" value={p.url_key} /><button className="btn btn-sm">Add anyway</button></form> : null}</td></tr>))}</tbody>
+              <tr key={p.url_key}>{show !== 'Added' ? <td style={{ width: 44 }}>{p.reason !== 'Already in the CRM' ? <input type="checkbox" name="key" value={p.url_key} form="addpages" className="tick" aria-label={`Tick ${p.title || p.url}`} /> : null}</td> : null}<td className="t" style={{ minWidth: 260 }}><a href={p.url} target="_blank" rel="noreferrer">{p.title || p.url}</a><div className="sub">{p.url_key.split('/')[0]}</div></td><td>{p.reason || 'To be read'}</td><td>{ago(p.found_at)}</td></tr>))}</tbody>
           </table></div>
           {!o.pages.length ? <Empty title="Nothing here yet" /> : <div className="tbl-foot"><span>Latest {o.pages.length}</span></div>}
         </section>
