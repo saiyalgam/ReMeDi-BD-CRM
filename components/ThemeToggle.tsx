@@ -4,11 +4,11 @@ import { Icon } from './ui';
 
 /** Light / dark switch. The choice is kept in this browser only (a convenience, not a setting). */
 export function ThemeToggle() {
-  const [dark, setDark] = useState(false);
+  const [dark, setDark] = useState(true);
   useEffect(() => {
     let saved: string | null = null;
     try { saved = localStorage.getItem('remedi-theme'); } catch { /* storage blocked */ }
-    const isDark = saved ? saved === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+    const isDark = saved ? saved === 'dark' : true; // Graphite & Lavender: dark by default
     document.documentElement.dataset.theme = isDark ? 'dark' : 'light';
     setDark(isDark);
   }, []);

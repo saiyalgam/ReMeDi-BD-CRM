@@ -8,10 +8,11 @@ export default async function SettingsPage() {
   const s = await getSession();
   const admin = s?.user.role === 'admin';
   const items: [string, string, string, boolean][] = [
-    ['/team', 'Users & access', 'Who can sign in, organisation roles and admin access, news feeds.', true],
+    ['/settings/access', 'Users & access', 'Who can sign in, organisation roles and admin access, news feeds.', true],
     ['/settings/permissions', 'Roles & permissions', 'The permission matrix by role, with open policy questions marked.', true],
     ['/settings/scoring', 'Scoring rules', 'Scorecard criteria and weights per opportunity type.', true],
     ['/settings/integrations', 'Integrations & notifications', 'Google Drive opportunity folders, Calendar hand-off, Meet and Chat (planned), crawler connection.', true],
+    ['/settings/search', 'Daily search & credits', 'The daily web search for tenders and grants, what it left out, and Firecrawl and DaanVeda credits.', true],
     ['/settings/import', 'Spreadsheet import', 'Bring the Excel pipeline into the CRM with column mapping and duplicate checks.', true]
   ];
   return (

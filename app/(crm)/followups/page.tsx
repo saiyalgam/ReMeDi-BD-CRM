@@ -7,6 +7,8 @@ import { listTasks } from '@/lib/data-ext';
 import { todayIST } from '@/lib/format';
 import { can } from '@/lib/perm';
 import { myFollowups } from '@/lib/outreach';
+import { listInputRequests, pendingFor } from '@/lib/requests';
+import { recentMentions } from '@/lib/chat';
 
 export const metadata = { title: 'My follow-ups' };
 type SP = Promise<Record<string, string | string[] | undefined>>;
@@ -16,7 +18,7 @@ export default async function FollowupsPage({ searchParams }: { searchParams: SP
   const session = (await getSession())!;
   const me = session.user.id; const today = todayIST();
   const in7 = new Date(Date.parse(today + 'T00:00:00Z') + 7 * 864e5).toISOString().slice(0, 10);
-  const [fu, tasks, leads] = await Promise.all([myFollowups(me), listTasks(), listLeads()]);
+  const [fu, tasks, leads, asks, mentions] = await Promise.all([myFollowups(me), listTasks(), listLeads(), listInputRequests(), recentMentions(me)]);
   const myTasks = tasks.filter(t => t.assignee === me && (t.status === 'Open' || t.status === 'In progress')).sort((a, b) => String(a.due_on || '9999').localeCompare(String(b.due_on || '9999')));
   const leadFu = leads.filter(l => l.assigned_to === me && l.next_followup && !['Won', 'Lost', 'Dropped', 'Banked'].includes(l.stage)).sort((a, b) => a.next_followup!.localeCompare(b.next_followup!));
   type Item = { key: string; when: string | null; kind: string; title: string; sub: string; href: string; action?: React.ReactNode };
@@ -26,6 +28,8 @@ export default async function FollowupsPage({ searchParams }: { searchParams: SP
     ...fu.preLeads.map(p => ({ key: 'p' + p.id, when: p.due_on, kind: 'Pre-lead', title: p.task, sub: p.steps || p.opportunity || p.status, href: '/pre-leads' })),
     ...myTasks.map(t => ({ key: 't' + t.id, when: t.due_on, kind: 'Task', title: t.title, sub: t.lead_id ? leads.find(l => l.id === t.lead_id)?.title || '' : 'Personal', href: t.lead_id ? `/leads/${t.lead_id}?tab=tasks` : '/tasks',
       action: <form action={taskChangeAction} className="inline"><input type="hidden" name="tid" value={t.id} /><input type="hidden" name="op" value="status" /><input type="hidden" name="status" value="Done" /><input type="hidden" name="return" value="/followups" /><button className="btn btn-sm">Done</button></form> })),
+    ...asks.filter(r => pendingFor(r, me)).map(r => ({ key: 'r' + r.id, when: r.due_on || today, kind: 'Input request', title: r.question, sub: leads.find(l => l.id === r.lead_id)?.title || '', href: `/leads/${r.lead_id}` })),
+    ...mentions.map(m => ({ key: 'm' + m.id, when: Date.now() - Date.parse(m.created_at) < 2 * 864e5 ? today : null, kind: 'Chat mention', title: m.body.slice(0, 140), sub: leads.find(l => l.id === m.lead_id)?.title || '', href: `/leads/${m.lead_id}?tab=chat` })),
     ...leadFu.map(l => ({ key: 'l' + l.id, when: l.next_followup, kind: 'Lead', title: l.title, sub: l.next_step || l.contact_name || '', href: `/leads/${l.id}` }))
   ];
   const groups: [string, Item[]][] = [
@@ -36,7 +40,7 @@ export default async function FollowupsPage({ searchParams }: { searchParams: SP
   ];
   return (
     <>
-      <div className="phead"><div><div className="eyebrow">My work</div><h1>My follow-ups</h1><p>Contacts, pre-leads, tasks and leads you own, by due date.</p></div></div>
+      <div className="phead"><div><div className="eyebrow">My work</div><h1>My follow-ups</h1><p>Input requests and chat mentions for you, contacts, pre-leads, tasks and leads you own, by due date.</p></div></div>
       <Notes sp={sp} />
       {groups.map(([title, list]) => (
         <section key={title} className={`card${title === 'Overdue' && list.length ? ' warn' : ''}`}>

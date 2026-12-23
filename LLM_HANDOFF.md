@@ -78,7 +78,21 @@ Before you finish any change, run `npx tsc --noEmit`, `npm run build` and `npm t
 proxy.ts                        auth gate (Supabase session refresh, redirect to /login)
 supabase/schema.sql             base schema: access_list, profiles, leads, activity, ingest…
 supabase/update-2.sql           team-review changes
-supabase/update-3.sql           workflow + permissions + audit + export-log policy (latest)
+supabase/update-3.sql           workflow + permissions + audit + export-log policy
+supabase/update-9.sql           v2: our role + lead organization, profile pictures, input requests
+lib/requests.ts                 v2: input requests + avatars (demo + Supabase paths)
+app/v9-actions.ts               v2: Add to Work, role, Request input, answer, withdraw, avatar
+components/InputRequests.tsx    v2: Request input form, request cards, panel
+components/RoleFields.tsx       v2: our role + lead organization inputs
+components/ProfilePicker.tsx    v2: profile picture picker (photo resized to 256 px in the browser)
+scripts/copy-prod-to-staging.mjs  copies live data into the STAGING project (live opened read-only)
+STAGING_AND_PRODUCTION.md       two-level release process
+supabase/update-10.sql          chat (lead_messages), files (lead_files + private bucket), api_tokens
+lib/actor.ts                    who is acting: web session (RLS) or API token (server key + checks in code)
+lib/chat.ts, lib/files.ts, lib/tokens.ts   chat, files, personal API tokens (demo + Supabase paths)
+app/api/v1/[...path]/route.ts   the token API: fixed route table, one scope per route; reference in API.md
+app/files/[id]/route.ts         web download (behind sign-in) → 60-second signed link
+lib/tours.ts, app/(crm)/help    guided tours per role + Help page; elements are marked data-tour="…"
 lib/types.ts                    all domain types and enums (STAGES, ORG_ROLES, Lead, Session…)
 lib/perm.ts                     permission catalogue, default matrix, can()
 lib/data.ts                     session, requirePerm/requireMember/requireAdmin, NotAllowed, core lead reads/writes
@@ -93,9 +107,15 @@ lib/exports.ts                  export builders per screen + logExport()
 lib/google.ts                   Calendar template URL; Chat incoming webhook (off by default)
 app/actions.ts                  all server actions (every one starts with a permission check)
 app/(crm)/layout.tsx            shell: rail navigation, counts, demo banner, print header
-app/(crm)/page.tsx              CEO dashboard
+app/(crm)/page.tsx              Update 11 Home screens by tier
+app/(crm)/pipeline-overview     Previous dashboard, reachable under More
+app/(crm)/work, lib/work.ts     Verified Work list, filters, sorting and work status
+app/(crm)/team/board            Team workload with tier and visibility checks
 app/(crm)/leads/page.tsx        pipeline (filters, saved views, bulk actions)
-app/(crm)/leads/[id]/page.tsx   opportunity record header; tabs.tsx has the 10 tabs
+app/(crm)/leads/[id]/page.tsx   Three main tabs, More menu and Discussion
+supabase/update-11.sql          Private visibility, lead_viewers, attachments and atomic private input requests
+lib/privacy.ts, lib/sharing.ts  Shared privacy checks and invitation changes
+components/ChatPanel.tsx       Discussion with signed file attachments
 app/(crm)/review|intake|tasks|my|activity|partners|knowledge|reports|team|strategy|news
 app/(crm)/settings/*            permissions matrix, scoring, integrations, spreadsheet import
 app/export/[kind]/route.ts      Excel/CSV downloads (outside /api so the auth gate covers it)
@@ -156,8 +176,8 @@ When you add a feature that needs a new permission:
 
 ## 7. Design system (keep it consistent)
 
-- **Fonts and type:** Plus Jakarta Sans; mono for reference numbers. Strong weight contrast: 200 for light, 800 for headings.
-- **Colours:** all colours are CSS variables at the top of `app/globals.css`, with light and dark themes. The rail uses ReMeDi blue (`--rail`), and the brand accent is `#264E94`. Never hard-code colours, and don't use gradients.
+- **Fonts and type:** Manrope for headings (700/600), Inter for body (400); IBM Plex Mono for reference numbers.
+- **Colours:** "Graphite & Lavender 2.0" (update 9): all colours are CSS variables in the last token block of `app/globals.css`; dark is the default, light is kept for the theme switch. Accent `#BCA7FA` (dark) / `#6E56CF` (light). Flat: no shadows, gradients or glass. Radii: cards 12, buttons 8, badges 6. Never hard-code colours.
 - **Layout:** a fixed left rail and a main column (max 1240px). Pages start with `PageHead` (eyebrow, title, one-line purpose, actions/tools), then summaries, then detail.
 - **Status:** status is shown as small badges (`VerificationPill`, `EligibilityPill`, `DecisionPill`, `Due`, `Flags`). Never use colour alone to carry meaning; always add text.
 - **Motion:** staggered reveal animations, disabled with `prefers-reduced-motion` and in print.

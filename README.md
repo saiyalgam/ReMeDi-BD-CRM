@@ -7,6 +7,15 @@ A team CRM for the leads your n8n crawler finds: tenders, RFPs and EOIs, grants 
 - **Dashboards** cover the overview, a page for each lead type (Tenders, RFPs & EOIs, Grants, CSR calls), My leads, Needs checking, News, and Team & settings.
 - **Hosting:** the app runs on Vercel, the database and sign-in on Supabase (Postgres). Both have free tiers.
 
+## Update 11 — Work CRM Phase 1
+
+- Home shows a working view for each tier. Work lists verified items with filters for type, owner, status and privacy.
+- New Opportunities is the verification queue. Team shows workload for Managers, CXOs and Admins. Company Documents opens the knowledge base. More holds the older pages, including Pipeline overview.
+- Each opportunity has Overview, Eligibility & Requirements, and Tasks & Documents. Discussion stays on the right on desktop and supports one file per message. Find all files under Tasks & Documents.
+- Pick Team or Private while creating an opportunity. Existing items default to Team. The creator, owner, invited people and admins can see a private item. Asking for input on it invites the recipients.
+
+Apply `supabase/update-11.sql` after Update 10 before using the new code against Supabase. Follow `STAGING_AND_PRODUCTION.md` for verification.
+
 ## What's in this folder
 
 | Path | What it is |
@@ -76,6 +85,19 @@ curl -X POST https://YOUR-APP.vercel.app/api/ingest \
   -H "Authorization: Bearer YOUR_INGEST_TOKEN" -H "Content-Type: application/json" \
   -d '{"leads":[{"uid":"test-1","title":"Test lead: telemedicine kiosks","category":"Govt Tender - India","deadline":"2026-12-31","fit_score":70}]}'
 ```
+
+## Update 9 (December 2026): release v2 — New Opportunities, Request input, roles, pictures, new look
+
+**Test on STAGING first, then release to PRODUCTION: follow `STAGING_AND_PRODUCTION.md`.** Database: `supabase/update-9.sql` (run after `update-8.sql`; rerunnable).
+
+- **New Opportunities** (menu; was Crawler intake): review crawler and imported leads sorted by fit, filter by type and flags, then **Add to Work** with an owner, our role and the lead organization, or set them aside.
+- **Request input** on every opportunity: ask one or more people a question with a due date; each answers *Yes, pursue / No / Need more info*. Questions for you show at the top of the Dashboard and in My follow-ups. Answers are advice, not Go approval.
+- **Our role** and **Lead Applicant / Lead Bidder Organization** (NCPL, ReMeDi Foundation or another organization) on each opportunity.
+- **Profile pictures**: click your initials (top right).
+- Fit and priority show only on New Opportunities.
+- **Graphite & Lavender 2.0** look, dark by default (sun icon for light).
+- **Chat** and **Files** on every opportunity; **guided tours** for each role (Help & tours); a **token-protected API** for scripts (`API.md`). Database: `supabase/update-10.sql`.
+- Set `APP_ENV=staging` on a staging copy to show a STAGING banner.
 
 ## Update 2 (October 2026): team review changes
 

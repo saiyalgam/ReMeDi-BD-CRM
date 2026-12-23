@@ -12,8 +12,7 @@ import { LEGACY_STAGE } from './types';
 import type {
   AccessRule, Activity, AuditEntry, Criterion, DeadlineRec, DocRequest, IngestRun, IntegrationEvent, KbDoc, Lead, LeadDoc, LeadPartner,
   Member, NewsFeed, NewsItem, Partner, RelNote, Relationship, Requirement, Risk, RolePerm, SavedView, Score, Task,
-  DriveFile, DriveFolder, IntegrationSettings, KbClaim, KbEvidence, BdContact, BdEvent, BdLearning, Cohort, PreLead
-} from './types';
+  DriveFile, DriveFolder, IntegrationSettings, KbClaim, KbEvidence, BdContact, BdEvent, BdLearning, Cohort, PreLead, InputRequest, LeadMessage, LeadFile, ApiToken, LeadViewer, SearchTerm, SearchPage, SearchRun, ApiUsage } from './types';
 
 export interface DemoStore {
   members: Member[]; leads: Lead[]; activity: Activity[]; news: NewsItem[]; feeds: NewsFeed[];
@@ -30,6 +29,20 @@ export interface DemoStore {
   kbEvidence?: KbEvidence[]; claims?: KbClaim[]; driveFolders?: DriveFolder[]; driveFiles?: DriveFile[]; settings?: IntegrationSettings;
   // update 5 (seeded on first use when missing)
   bdEvents?: BdEvent[]; contacts?: BdContact[]; learnings?: BdLearning[]; preLeads?: PreLead[]; cohorts?: Cohort[];
+  // update 9: input requests (seeded on first use when missing)
+  inputRequests?: InputRequest[];
+  // update 10: chat, files, API tokens (token_hash only, never the token)
+  messages?: LeadMessage[]; files?: LeadFile[]; apiTokens?: (ApiToken & { token_hash: string })[];
+  // update 11: people invited to private items
+  viewers?: LeadViewer[];
+  privateSampleSeeded?: boolean;
+  // update 12: last sign-in per member (Supabase keeps this in auth.users) and the Team / Insights sample history
+  lastSeen?: Record<string, string>;
+  insightsSampleSeeded?: boolean;
+  // update 13: daily search and funder data (sample answers, no real calls)
+  search?: { terms: SearchTerm[]; pages: SearchPage[]; runs: SearchRun[] };
+  usage?: ApiUsage[];
+  funderCache?: Record<string, { payload: unknown; fetched_at: string }>;
 }
 
 const ME = '00000000-0000-4000-8000-000000000001';
@@ -38,6 +51,7 @@ const B = '00000000-0000-4000-8000-000000000003';
 const CTO = '00000000-0000-4000-8000-000000000004';
 const VP = '00000000-0000-4000-8000-000000000005';
 const GM = '00000000-0000-4000-8000-000000000006';
+const ADM = '00000000-0000-4000-8000-000000000007';
 
 // Names from the BD workbooks: leads to validate, never confirmed partners (same seed as update-3.sql).
 export const PARTNER_SEED: [string, string | null, 'Organisation' | 'Person', Partner['verification'], string][] = [
@@ -208,8 +222,129 @@ function build(): DemoStore {
 }
 
 // Kept in a temp file so pages, server actions and API routes (separate bundles) see the same data.
-const FILE = path.join(os.tmpdir(), 'remedi-crm-demo-v3.json');
+const FILE = path.join(os.tmpdir(), 'remedi-crm-demo-v4.json');
 let cached: { mtime: number; store: DemoStore } | null = null;
+
+function seedPrivateSample(store: DemoStore) {
+  if (store.privateSampleSeeded) return;
+  const now = new Date().toISOString();
+  const id = store.nextId++;
+  const date = new Date(Date.parse(todayIST() + 'T00:00:00Z') + 8 * 864e5).toISOString().slice(0, 10);
+  const normalized = normalizeIngestRow({
+    uid: 'SAMPLE-PRIVATE-WORK', title: '[Sample] Private hospital partnership',
+    lead_type: 'Private', category: 'Private Company', funder_buyer: '[Sample] Hospital group',
+    deadline: date, next_step: 'Confirm the scope with the partner', source: 'Demo', origin: 'manual'
+  }, todayIST());
+  if (!normalized.ok) return;
+  store.leads.push({
+    ...LEAD_DEFAULTS, ...normalized.lead, id,
+    ref_code: 'OPP-' + todayIST().slice(0, 4) + '-' + String(store.refSeq++).padStart(4, '0'),
+    created_at: now, updated_at: now, created_by: A, assigned_to: A, assigned_at: now,
+    visibility: 'Private', verification: 'Correct', verified_by: A, verified_at: now, stage: 'Screening'
+  } as Lead);
+  (store.viewers ??= []).push({ lead_id: id, user_id: B, added_by: A, created_at: now });
+  store.activity.push({ id: store.activity.length + 1, lead_id: id, actor: A, action: 'created', detail: 'Created a private sample item', created_at: now });
+  store.privateSampleSeeded = true;
+}
+
+
+/** update 12: [Sample] history so Team and Insights have real-looking numbers: crawler finds spread over 75 days,
+ *  checks by different people, approvals, Go / submitted / won / lost items, questions, last sign-in times,
+ *  and a separate Demo Admin (the Demo CEO is a CXO, not an admin, so private-item rules can be tested). */
+function seedInsightsSample(store: DemoStore) {
+  if (store.insightsSampleSeeded) return;
+  const now = Date.now();
+  const iso = (ms: number) => new Date(ms).toISOString();
+  const H = 36e5, D = 864e5;
+  const dayIST = (ms: number) => new Date(ms + 5.5 * H).toISOString().slice(0, 10);
+  let aid = store.activity.reduce((m, a) => Math.max(m, a.id), 0) + 1;
+  const log = (lead_id: number, actor: string | null, action: Activity['action'], detail: string, at: number) => store.activity.push({ id: aid++, lead_id, actor, action, detail, created_at: iso(at) });
+
+  // people: Demo CEO stops being the system admin; a separate Demo Admin runs the system
+  const ceo = store.members.find(m => m.id === ME); if (ceo) ceo.role = 'member';
+  if (!store.members.some(m => m.id === ADM)) store.members.push({ id: ADM, email: 'admin.demo@neurosynaptic.com', full_name: 'Demo Admin', role: 'admin', org_role: null });
+  store.lastSeen = { [ME]: iso(now - 2 * H), [CTO]: iso(now - 30 * H), [VP]: iso(now - 3 * H), [GM]: iso(now - 26 * H), [A]: iso(now - 50 * H), [B]: iso(now - 6 * D), [ADM]: iso(now - 0.5 * H) };
+
+  // crawler finds spread over the last 75 days (never after their first check)
+  const crawler = store.leads.filter(l => l.origin === 'crawler').sort((a, b) => a.id - b.id);
+  crawler.forEach((l, i) => {
+    let at = now - (0.3 + (i * 75) / Math.max(1, crawler.length)) * D;
+    const firstAct = store.activity.filter(a => a.lead_id === l.id && a.action !== 'created').reduce((m, a) => Math.min(m, Date.parse(a.created_at)), Infinity);
+    if (l.verified_at) at = Math.min(at, Date.parse(l.verified_at) - 6 * H);
+    at = Math.min(at, firstAct - 6 * H);
+    l.created_at = iso(at); l.found_on = dayIST(at);
+    for (const a of store.activity) if (a.lead_id === l.id && a.action === 'created') a.created_at = iso(at);
+  });
+
+  // checks by different people with realistic gaps (some inside 48 h, some late)
+  const fresh = crawler.filter(l => l.verification === 'Unverified' && l.visibility !== 'Private');
+  const who = [A, B, GM, A, B, ME, A, GM, B, A];
+  const gaps = [6, 20, 30, 44, 70, 100, 130, 18, 40, 26, 12, 90];
+  const verdicts: Lead['verification'][] = ['Correct', 'Incorrect', 'Correct', 'Incorrect', 'Duplicate', 'Correct', 'Incorrect', 'Incorrect', 'Correct', 'Incorrect'];
+  const worked: Lead[] = [];
+  fresh.filter((_, i) => i % 3 !== 2).slice(0, 26).forEach((l, i) => {
+    const actor = who[i % who.length]!, verdict = verdicts[i % verdicts.length]!;
+    const at = Math.min(now - H, Date.parse(l.created_at) + gaps[i % gaps.length]! * H);
+    Object.assign(l, { verification: verdict, verified_by: actor, verified_at: iso(at), verification_note: verdict === 'Correct' ? null : '[Sample] ' + (verdict === 'Duplicate' ? 'Same notice as another row' : 'Not our product') });
+    log(l.id, actor, 'verified', verdict + (l.verification_note ? ': ' + l.verification_note : ''), at);
+    if (verdict === 'Correct') {
+      const owner = actor === A || actor === B ? actor : (i % 2 ? A : B);
+      Object.assign(l, { assigned_to: owner, assigned_at: iso(at + H), stage: 'Screening', our_role: 'Lead' });
+      log(l.id, GM, 'assigned', 'Assigned to ' + (store.members.find(m => m.id === owner)?.full_name || 'someone'), at + H);
+      log(l.id, owner, 'stage', 'Identified → Screening', at + 2 * H);
+      worked.push(l);
+    }
+  });
+
+  // full journeys on a few worked items
+  const deadlineIn = (days: number) => dayIST(now + days * D);
+  // the crawler rounds are from October, so most deadlines have passed: give work items a future deadline
+  worked.forEach((l, i) => { if (!l.deadline || l.deadline < dayIST(now)) l.deadline = deadlineIn(12 + 3 * i); });
+  const journey = (l: Lead | undefined, owner: string, steps: { recAgo: number; apprAgo?: number; stageTo?: Lead['stage']; submitAgo?: number; endAgo?: number; deadlineDays?: number }) => {
+    if (!l) return;
+    l.assigned_to = owner;
+    const rec = now - steps.recAgo * D;
+    Object.assign(l, { recommended_decision: 'Go', recommendation_reason: '[Sample] Fits our kit and team', recommended_by: owner, recommended_at: iso(rec) });
+    log(l.id, owner, 'recommendation', 'Recommended Go: [Sample] Fits our kit and team', rec);
+    if (steps.apprAgo === undefined) { l.approval_status = 'Pending'; return; }
+    const appr = now - steps.apprAgo * D;
+    Object.assign(l, { approval_status: 'Approved', decision: 'Go', decision_reason: '[Sample] Approved', decided_by: GM, decided_at: iso(appr) });
+    log(l.id, GM, 'approval', 'Approved', appr); log(l.id, GM, 'decision', 'Go: [Sample] Approved', appr);
+    log(l.id, owner, 'stage', 'Screening → In preparation', appr + 2 * H); l.stage = 'In preparation';
+    if (steps.deadlineDays !== undefined) l.deadline = deadlineIn(steps.deadlineDays);
+    if (steps.submitAgo !== undefined) {
+      const sub = now - steps.submitAgo * D;
+      log(l.id, owner, 'stage', 'In preparation → Submitted', sub); l.stage = 'Submitted'; l.applied_on = dayIST(sub);
+      if (steps.stageTo && steps.endAgo !== undefined) { log(l.id, owner, 'stage', 'Submitted → ' + steps.stageTo, now - steps.endAgo * D); l.stage = steps.stageTo; }
+    } else if (steps.stageTo && steps.endAgo !== undefined) { log(l.id, owner, 'stage', 'In preparation → ' + steps.stageTo, now - steps.endAgo * D); l.stage = steps.stageTo; }
+  };
+  journey(worked[0], A, { recAgo: 12, apprAgo: 10.75, deadlineDays: 20 });                 // approved in 30 h, preparing
+  journey(worked[1], B, { recAgo: 11, apprAgo: 10, deadlineDays: 1 });                     // Go 10 days ago, deadline tomorrow: stuck
+  journey(worked[2], A, { recAgo: 40, apprAgo: 38, submitAgo: 25, stageTo: 'Won', endAgo: 5 });
+  journey(worked[3], B, { recAgo: 45, apprAgo: 43, submitAgo: 30, stageTo: 'Lost', endAgo: 8 });
+  journey(worked[4], A, { recAgo: 20, apprAgo: 19, stageTo: 'Dropped', endAgo: 6 });
+  journey(worked[5], B, { recAgo: 4 });                                                    // waiting for approval 4 days: stuck
+
+  // the existing pending approval waits 4 days, not 4 hours
+  const camps = store.leads.find(l => /health camps for construction workers/i.test(l.title));
+  if (camps && camps.approval_status === 'Pending') {
+    camps.recommended_at = iso(now - 4 * D);
+    if (!camps.deadline || camps.deadline < dayIST(now)) camps.deadline = deadlineIn(18);
+    for (const a of store.activity) if (a.lead_id === camps.id && a.action === 'recommendation') a.created_at = camps.recommended_at;
+  }
+
+  // questions: one answered, one overdue, both to Anita
+  const qLead = worked[6] || worked[0];
+  if (qLead) {
+    const rid = store.seq++, rid2 = store.seq++;
+    store.inputRequests = [...(store.inputRequests || []),
+      { id: rid, lead_id: qLead.id, asked_by: GM, question: '[Sample] Can we meet the turnover clause?', due_on: dayIST(now - 2 * D), cancelled: false, created_at: iso(now - 3 * D),
+        recipients: [{ request_id: rid, user_id: A, status: 'Answered', answer: 'Yes, pursue', note: '[Sample] With the partner, yes', answered_at: iso(now - 2.2 * D) }] },
+      { id: rid2, lead_id: qLead.id, asked_by: GM, question: '[Sample] Which partner covers the field staff?', due_on: dayIST(now - D), cancelled: false, created_at: iso(now - 4 * D),
+        recipients: [{ request_id: rid2, user_id: A, status: 'Pending', answer: null, note: null, answered_at: null }] }];
+  }
+  store.insightsSampleSeeded = true;
+}
 
 export function demo(): DemoStore {
   try {
@@ -220,10 +355,18 @@ export function demo(): DemoStore {
     // permissions added by later updates: give an older demo file their default rows
     const have = new Set(store.rolePerms.map(r => r.org_role + '|' + r.permission));
     for (const r of defaultRolePerms()) if (!have.has(r.org_role + '|' + r.permission)) store.rolePerms.push(r);
+    if (!store.privateSampleSeeded || !store.insightsSampleSeeded) {
+      seedPrivateSample(store);
+      seedInsightsSample(store);
+      saveDemo(store);
+      return store;
+    }
     cached = { mtime, store };
     return cached.store;
   } catch {
     const store = build();
+    seedPrivateSample(store);
+    seedInsightsSample(store);
     saveDemo(store);
     return store;
   }

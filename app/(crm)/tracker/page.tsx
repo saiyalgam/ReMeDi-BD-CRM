@@ -29,6 +29,7 @@ export default async function TrackerPage({ searchParams }: { searchParams: SP }
   // Focus (default): leads already being worked on, plus the top 10 qualified leads to decide on.
   const focusIds = new Set(focusLeads(leads).top.map(l => l.id));
   const inScope = (l: Lead) => f.scope === 'focus' ? inProgress(l) || focusIds.has(l.id) || ['Won', 'Lost', 'Dropped', 'Banked'].includes(l.stage) && (l.verification === 'Correct' || l.origin === 'manual')
+    : f.scope === 'work' ? l.verification === 'Correct'
     : f.scope === 'all' ? l.verification !== 'Incorrect' && l.verification !== 'Duplicate'
     : f.scope === 'crawler' ? l.verification === 'Unverified' && l.origin !== 'manual'
       : (l.verification === 'Correct' || l.origin === 'manual');
@@ -117,6 +118,7 @@ export default async function TrackerPage({ searchParams }: { searchParams: SP }
         </div>
         <div className="fb-row">
           <AutoSubmitSelect name="scope" defaultValue={f.scope} label="Which leads">
+            <option value="work">Verified work</option>
             <option value="focus">Focus: top 10 + in progress</option><option value="team">All team leads</option><option value="crawler">Crawler, not yet verified</option><option value="all">All leads</option>
           </AutoSubmitSelect>
           <AutoSubmitSelect name="cat" defaultValue={f.cat} label="Category"><option value="">Category: All</option>{TRACKER_CATEGORIES.map(c => <option key={c}>{c}</option>)}</AutoSubmitSelect>
@@ -142,7 +144,7 @@ export default async function TrackerPage({ searchParams }: { searchParams: SP }
         <section className="card tbl-card">
           <div className="tbl-wrap">
             <table className="tbl tracker-tbl">
-              <thead><tr><th>S. No.</th><th>Name of the project</th><th>Category</th><th className="r">Size (₹ Cr)</th><th>Present state</th><th>Lead owner</th><th>Geography</th><th>Details</th><th>Next step</th><th>Partner(s)</th><th className="r">Fit</th><th>Deadline</th></tr></thead>
+              <thead><tr><th>S. No.</th><th>Name of the project</th><th>Category</th><th className="r">Size (₹ Cr)</th><th>Present state</th><th>Lead owner</th><th>Geography</th><th>Details</th><th>Next step</th><th>Partner(s)</th><th>Deadline</th></tr></thead>
               <tbody>
                 {rows.length ? rows.map((l, i) => {
                   const st = trackerStatus(l); const c = crore(l.amount);
@@ -158,7 +160,6 @@ export default async function TrackerPage({ searchParams }: { searchParams: SP }
                       <td className="clip">{l.summary || '—'}</td>
                       <td className="clip">{l.next_step || '—'}</td>
                       <td>{l.suggested_partner || '—'}</td>
-                      <td className="r">{l.fit_score ?? '—'}</td>
                       <td>{l.deadline ? fmtDate(l.deadline) : '—'}</td>
                     </tr>
                   );

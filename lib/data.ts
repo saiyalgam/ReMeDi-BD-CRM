@@ -10,11 +10,13 @@ import { fetchFeeds } from './news';
 import { normalizeIngestRow, planUpdate, sameNotice, titleKey, type IngestLead } from './leadtype';
 import { todayIST } from './format';
 import { LEAD_DEFAULTS } from './defaults';
+import { leadVisible } from './privacy';
 import { can, defaultRolePerms, effectivePerms } from './perm';
 import { LEGACY_STAGE, ORG_ROLES } from './types';
 import type { AccessRule, Activity, Decision, IngestRun, Lead, Member, NewsFeed, NewsItem, OrgRole, Relevance, RolePerm, Session, Stage, Verification } from './types';
 
 export class NotAllowed extends Error {}
+import { applicantText } from './types';
 
 export function check<T>(res: { data: T | null; error: { message: string } | null }): T {
   if (res.error) throw new Error(friendly(res.error.message));
@@ -84,16 +86,38 @@ export const listMembers = cache(async (): Promise<Member[]> => {
   return check(await sb.from('profiles').select('*').order('full_name'));
 });
 
+/** Demo mode has no row-level security: hide private items the same way update-11.sql does. */
+async function demoVisible(leads: Lead[]): Promise<Lead[]> {
+  const s = await getSession();
+  if (!s) return [];
+  const viewers = demo().viewers || [];
+  return leads.filter(l => leadVisible(l, s.user.id, s.user.role === 'admin', viewers));
+}
+
 export const listLeads = cache(async (): Promise<Lead[]> => {
-  if (isDemo()) return demo().leads;
+  if (isDemo()) return demoVisible(demo().leads);
   const sb = await supabaseServer();
   const rows = check(await sb.from('leads').select('*').order('deadline', { ascending: true, nullsFirst: false }).limit(5000)) as Lead[];
   return rows.map(r => fixStage({ ...LEAD_DEFAULTS, ...r } as Lead));
 });
 
+const demoLeadIds = cache(async () => new Set((await listLeads()).map(lead => lead.id)));
+
+/** Apply the opportunity visibility rule to linked rows in the demo store. */
+export async function demoLinkedRows<T extends { lead_id: number | null }>(rows: T[]): Promise<T[]> {
+  const allowed = await demoLeadIds();
+  return rows.filter(row => row.lead_id == null || allowed.has(row.lead_id));
+}
+
+export function requireDemoLead(id: number, s: Session, store = demo()): Lead {
+  const lead = store.leads.find(row => row.id === id);
+  if (!lead || !leadVisible(lead, s.user.id, s.user.role === 'admin', store.viewers ?? [])) throw new NotAllowed('Opportunity not found.');
+  return lead;
+}
+
 export async function getLead(id: number): Promise<{ lead: Lead; activity: Activity[] } | null> {
   if (isDemo()) {
-    const lead = demo().leads.find(l => l.id === id);
+    const lead = (await demoVisible(demo().leads.filter(l => l.id === id)))[0];
     return lead ? { lead, activity: demo().activity.filter(a => a.lead_id === id).sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id - a.id) } : null;
   }
   const sb = await supabaseServer();
@@ -105,9 +129,31 @@ export async function getLead(id: number): Promise<{ lead: Lead; activity: Activ
 
 /** Recent history across all leads (dashboard feed, team activity). */
 export const listActivity = cache(async (limit = 400): Promise<Activity[]> => {
-  if (isDemo()) return [...demo().activity].sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id - a.id).slice(0, limit);
+  if (isDemo()) return (await demoLinkedRows(demo().activity)).sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id - a.id).slice(0, limit);
   const sb = await supabaseServer();
   return check(await sb.from('lead_activity').select('*').order('created_at', { ascending: false }).order('id', { ascending: false }).limit(limit)) as Activity[];
+});
+
+/** update 12: history rows since a date, without the 400-row cap (Insights). Same row-level security as listActivity. */
+export const listActivitySince = cache(async (fromISO: string, actions: string[] = ['created', 'verified', 'stage', 'approval', 'recommendation', 'decision']): Promise<Activity[]> => {
+  if (isDemo()) return (await demoLinkedRows(demo().activity)).filter(a => a.created_at >= fromISO && actions.includes(a.action));
+  const sb = await supabaseServer();
+  const out: Activity[] = [];
+  for (let from = 0; from < 50000; from += 1000) {
+    const page = check(await sb.from('lead_activity').select('*').gte('created_at', fromISO).in('action', actions).order('id', { ascending: true }).range(from, from + 999)) as Activity[];
+    out.push(...page);
+    if (page.length < 1000) break;
+  }
+  return out;
+});
+
+/** update 12: last sign-in for the people in the viewer's scope (team_last_seen() in update-12.sql; demo keeps a map). */
+export const lastSeenMap = cache(async (): Promise<Map<string, string>> => {
+  if (isDemo()) return new Map(Object.entries(demo().lastSeen || {}));
+  const sb = await supabaseServer();
+  const { data, error } = await sb.rpc('team_last_seen');
+  if (error || !Array.isArray(data)) return new Map(); // update-12.sql not installed yet: shown as "—"
+  return new Map((data as { user_id: string; last_sign_in_at: string | null }[]).filter(r => r.last_sign_in_at).map(r => [r.user_id, r.last_sign_in_at!]));
 });
 
 export const listNews = cache(async (): Promise<NewsItem[]> => {
@@ -140,6 +186,8 @@ export async function lastIngest(): Promise<IngestRun | null> {
 export const DETAIL_FIELDS = ['title', 'funder_buyer', 'country', 'deadline', 'deadline_note', 'amount', 'ref_no', 'url', 'summary', 'value_band'] as const;
 export const PURSUIT_FIELDS = ['rfp_status', 'applied_on', 'pitch_summary', 'contact_name', 'contact_role', 'contact_email', 'contact_phone', 'next_followup'] as const;
 export const ASSESS_FIELDS = ['eligibility_status', 'eligibility_summary', 'partner_need'] as const;
+/** update 9: our role and the lead (applicant / bidder) organization */
+export const ROLE_FIELDS = ['our_role', 'our_role_other', 'lead_applicant'] as const;
 export interface LeadPatch {
   verification?: Verification; verification_note?: string | null; stage?: Stage; assigned_to?: string | null;
   decision?: Decision; decision_reason?: string | null;
@@ -166,14 +214,14 @@ export function checkLeadPatch(s: Session, l: Lead, patch: LeadPatch): void {
   if (changed('approval_status') && ['Approved', 'Returned'].includes(String(patch.approval_status)) && !can(s, 'decision.approve')) deny('approve decisions');
   if (changed('deadline') && !can(s, 'deadline.verify')) deny('change the active deadline (record an amendment instead)');
   if (ASSESS_FIELDS.some(changed) && !can(s, 'assess.edit')) deny('change the eligibility assessment');
-  const editFields = ['title', 'funder_buyer', 'country', 'amount', 'ref_no', 'url', 'summary', 'stage', 'deadline_note', 'value_band', 'duplicate_of', ...PURSUIT_FIELDS];
+  const editFields = ['title', 'funder_buyer', 'country', 'amount', 'ref_no', 'url', 'summary', 'stage', 'deadline_note', 'value_band', 'duplicate_of', ...PURSUIT_FIELDS, ...ROLE_FIELDS];
   if (editFields.some(changed) && !can(s, 'opp.edit')) deny('edit this opportunity');
 }
 
 export async function updateLead(id: number, patch: LeadPatch): Promise<void> {
   const s = await requireMember();
   if (isDemo()) {
-    const st = demo(); const l = st.leads.find(x => x.id === id); if (!l) return;
+    const st = demo(); const l = requireDemoLead(id, s, st);
     Object.assign(l, { ...LEAD_DEFAULTS, ...l });
     checkLeadPatch(s, l, patch);
     const r = l as unknown as Record<string, unknown>;
@@ -225,6 +273,18 @@ export async function updateLead(id: number, patch: LeadPatch): Promise<void> {
     const pur: string[] = [];
     for (const k of PURSUIT_FIELDS) if (k in patch && (patch[k] ?? null) !== (r[k] ?? null)) { pur.push(k.replace(/_/g, ' ')); r[k] = patch[k] ?? null; }
     if (pur.length) log('pursuit', 'Updated ' + pur.join(', '));
+    // update 9: same history text as the database trigger leads_after_change_v9
+    const roleDet: string[] = [];
+    if (('our_role' in patch && (patch.our_role ?? null) !== (l.our_role ?? null)) || ('our_role_other' in patch && (patch.our_role_other ?? null) !== (l.our_role_other ?? null))) {
+      if ('our_role' in patch) l.our_role = (patch.our_role ?? null) as Lead['our_role'];
+      if ('our_role_other' in patch) l.our_role_other = (patch.our_role_other ?? null) as string | null;
+      roleDet.push('Our role: ' + ((l.our_role === 'Other' ? l.our_role_other : l.our_role) || 'not set'));
+    }
+    if ('lead_applicant' in patch && JSON.stringify(patch.lead_applicant ?? null) !== JSON.stringify(l.lead_applicant ?? null)) {
+      l.lead_applicant = (patch.lead_applicant ?? null) as Lead['lead_applicant'];
+      roleDet.push('Lead organization: ' + (applicantText(l.lead_applicant) || 'not set'));
+    }
+    if (roleDet.length) log('edited', roleDet.join('; '));
     l.updated_at = now;
     saveDemo();
     return;
@@ -244,7 +304,7 @@ export async function createLead(row: Record<string, unknown>, extra: Partial<Le
   if (!n.ok) throw new Error(n.reason === 'missing title' ? 'Give the lead a title.' : n.reason);
   if (isDemo()) {
     const st = demo(); const now = new Date().toISOString(); const id = st.nextId++;
-    const lead = { ...LEAD_DEFAULTS, ...n.lead, ...extra, id, ref_code: `OPP-${todayIST().slice(0, 4)}-${String(st.refSeq++).padStart(4, '0')}`, created_at: now, updated_at: now } as Lead;
+    const lead = { ...LEAD_DEFAULTS, ...n.lead, created_by: s.user.id, ...extra, id, ref_code: `OPP-${todayIST().slice(0, 4)}-${String(st.refSeq++).padStart(4, '0')}`, created_at: now, updated_at: now } as Lead;
     st.leads.push(lead);
     st.activity.push({ id: st.activity.length + 1, lead_id: id, actor: s.user.id, action: 'created', detail: String(row.import_note || 'Added by hand'), created_at: now });
     if (lead.deadline) st.deadlines.push({ id: nextSeq(st), lead_id: id, kind: 'Original', deadline: lead.deadline, previous: null, source: lead.source, source_url: lead.url, verified: true, verified_by: s.user.id, verified_at: now, rejected: false, note: null, created_by: s.user.id, created_at: now });
@@ -261,7 +321,7 @@ export async function addComment(id: number, textIn: string): Promise<void> {
   const s = await requireMember();
   const detail = textIn.trim().slice(0, 2000);
   if (!detail) return;
-  if (isDemo()) { const st = demo(); st.activity.push({ id: st.activity.length + 1, lead_id: id, actor: s.user.id, action: 'comment', detail, created_at: new Date().toISOString() }); saveDemo(); return; }
+  if (isDemo()) { const st = demo(); requireDemoLead(id, s, st); st.activity.push({ id: st.activity.length + 1, lead_id: id, actor: s.user.id, action: 'comment', detail, created_at: new Date().toISOString() }); saveDemo(); return; }
   const sb = await supabaseServer();
   check(await sb.from('lead_activity').insert({ lead_id: id, actor: s.user.id, action: 'comment', detail }).select('id'));
 }
@@ -360,7 +420,7 @@ export async function ingestLeads(rows: unknown[], note?: string, mode: 'insert'
   const byUid = new Map(existing.map(e => [String(e.uid), e]));
   const byTitle = new Map<string, Record<string, unknown>[]>();
   const addTitle = (e: Record<string, unknown>) => { const k = titleKey(e.title); if (k.length >= 25) byTitle.set(k, [...(byTitle.get(k) || []), e]); };
-  existing.forEach(addTitle);
+  existing.filter(row => row.visibility !== 'Private').forEach(addTitle);
 
   const toInsert: IngestLead[] = [];
   const toUpdate: { id: number; patch: Record<string, unknown> }[] = [];
@@ -369,6 +429,7 @@ export async function ingestLeads(rows: unknown[], note?: string, mode: 'insert'
     const cand = byTitle.get(titleKey(lead.title)) || [];
     const match = byUid.get(lead.uid) || cand.find(e => sameNotice(e, lead as unknown as Record<string, unknown>));
     if (!match) { toInsert.push(lead); addTitle(lead as unknown as Record<string, unknown>); continue; }
+    if (match.visibility === 'Private') { unchanged++; continue; }
     const patch = planUpdate(match, lead, row, mode);
     if (patch.deadline) {
       const leadId = Number(match.id); const d = String(patch.deadline);
@@ -438,7 +499,8 @@ export interface Lesson { title: string; category: string; verdict: string; reas
 
 /** What the crawler needs before it scores: leads already known (to skip) and the team's verdicts (to learn from). */
 export async function knownLeadKeys(): Promise<{ uids: string[]; titles: string[]; deadlines: Record<string, string>; lessons: Lesson[] }> {
-  const rows = (isDemo() ? demo().leads : check(await supabaseAdmin().from('leads').select('id,uid,title,category,deadline,verification,verification_note,decision,decision_reason,updated_at').limit(20000))) as Lead[];
+  const rows = isDemo() ? demo().leads.filter(lead => lead.visibility !== 'Private')
+    : check(await supabaseAdmin().from('leads').select('id,uid,title,category,deadline,verification,verification_note,decision,decision_reason,updated_at').eq('visibility', 'Team').limit(20000)) as Lead[];
   const lessons: Lesson[] = rows
     .map(l => (l.decision && l.decision !== 'Undecided' && l.decision_reason) ? { l, verdict: l.decision === 'Go' ? 'Team said GO' : 'Team said NO-GO', reason: l.decision_reason }
       : (l.verification === 'Incorrect' || l.verification === 'Duplicate') && l.verification_note ? { l, verdict: l.verification === 'Incorrect' ? 'Team marked WRONG LEAD' : 'Team marked DUPLICATE', reason: l.verification_note } : null)

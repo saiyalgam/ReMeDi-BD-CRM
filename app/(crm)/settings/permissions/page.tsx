@@ -80,7 +80,7 @@ export default async function PermissionsPage({ searchParams }: { searchParams: 
       </section>
 
       <section className="card" aria-labelledby="people-h">
-        <header><div><h2 id="people-h">People and their organisation role</h2><p>People without a role are treated as BD Executive (least privilege).</p></div><Link href="/team">Users &amp; access</Link></header>
+        <header><div><h2 id="people-h">People and their organisation role</h2><p>People without a role are treated as BD Executive (least privilege).</p></div><Link href="/settings/access">Users &amp; access</Link></header>
         <div className="tbl-wrap"><table className="tbl plain">
           <thead><tr><th>Person</th><th>Organisation role</th><th>System admin</th></tr></thead>
           <tbody>{members.map(m => (

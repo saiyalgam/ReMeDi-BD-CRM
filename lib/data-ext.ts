@@ -4,7 +4,7 @@ import { cache } from 'react';
 import { isDemo } from './env';
 import { supabaseServer } from './supabase/server';
 import { demo, nextSeq, saveDemo, type DemoStore } from './demo';
-import { check, getSession, NotAllowed, requireAdmin, requireMember, requirePerm } from './data';
+import { check, demoLinkedRows, getSession, NotAllowed, requireAdmin, requireDemoLead, requireMember, requirePerm } from './data';
 import { can, PERM_KEYS } from './perm';
 import type {
   AuditEntry, Criterion, DeadlineRec, DocRequest, IntegrationEvent, KbDoc, LeadDoc, LeadPartner, Partner, RelNote, Relationship,
@@ -41,7 +41,7 @@ function pick<T>(row: Row, keys: (keyof T)[]): Partial<T> {
 const REQ_KEYS: (keyof Requirement)[] = ['requirement', 'excerpt', 'necessity', 'source_doc', 'source_ref', 'evidence', 'evidence_doc', 'status', 'confidence', 'question', 'partner_need', 'gap_type', 'reviewer', 'note', 'extracted', 'sort', 'evidence_claim'];
 
 export async function listRequirements(leadId?: number): Promise<Requirement[]> {
-  if (isDemo()) return demo().requirements.filter(r => leadId == null || r.lead_id === leadId).sort((a, b) => a.sort - b.sort || a.id - b.id);
+  if (isDemo()) return (await demoLinkedRows(demo().requirements)).filter(r => leadId == null || r.lead_id === leadId).sort((a, b) => a.sort - b.sort || a.id - b.id);
   const sb = await supabaseServer();
   let q = sb.from('lead_requirements').select('*').order('sort').order('id');
   if (leadId != null) q = q.eq('lead_id', leadId);
@@ -54,6 +54,7 @@ export async function saveRequirement(leadId: number, id: number | null, row: Ro
   if (!id && !String(patch.requirement || '').trim()) throw new Error('Describe the requirement.');
   if (isDemo()) {
     const st = demo();
+    requireDemoLead(leadId, s, st);
     if (id) {
       const r = st.requirements.find(x => x.id === id && x.lead_id === leadId); if (!r) throw new Error('Requirement not found');
       Object.assign(r, patch, { updated_at: now() });
@@ -75,7 +76,7 @@ export async function saveRequirement(leadId: number, id: number | null, row: Ro
 export async function deleteRequirement(leadId: number, id: number): Promise<void> {
   const s = await requirePerm('assess.edit', 'remove requirements');
   if (isDemo()) {
-    const st = demo(); const r = st.requirements.find(x => x.id === id && x.lead_id === leadId);
+    const st = demo(); requireDemoLead(leadId, s, st); const r = st.requirements.find(x => x.id === id && x.lead_id === leadId);
     if (r) { st.requirements = st.requirements.filter(x => x.id !== id); demoLog(st, s, leadId, 'requirement', `removed delete: ${r.requirement.slice(0, 120)}`); }
     saveDemo(st); return;
   }
@@ -85,7 +86,7 @@ export async function deleteRequirement(leadId: number, id: number): Promise<voi
 
 // ---------------- risk items ----------------
 export async function listRisks(leadId: number): Promise<Risk[]> {
-  if (isDemo()) return demo().risks.filter(r => r.lead_id === leadId);
+  if (isDemo()) return (await demoLinkedRows(demo().risks)).filter(r => r.lead_id === leadId);
   const sb = await supabaseServer();
   return readOrEmpty<Risk>(sb.from('lead_risks').select('*').eq('lead_id', leadId));
 }
@@ -93,7 +94,7 @@ export async function listRisks(leadId: number): Promise<Risk[]> {
 export async function saveRisk(leadId: number, factor: string, level: Risk['level'], note: string | null, source: string | null): Promise<void> {
   const s = await requirePerm('assess.edit', 'edit risks');
   if (isDemo()) {
-    const st = demo(); let r = st.risks.find(x => x.lead_id === leadId && x.factor === factor);
+    const st = demo(); requireDemoLead(leadId, s, st); let r = st.risks.find(x => x.lead_id === leadId && x.factor === factor);
     const changed = !r || r.level !== level || r.note !== note || r.source !== source;
     if (!r) { r = { id: nextSeq(st), lead_id: leadId, factor, level, note, source, updated_by: s.user.id, updated_at: now() }; st.risks.push(r); }
     else Object.assign(r, { level, note, source, updated_by: s.user.id, updated_at: now() });
@@ -126,7 +127,7 @@ export async function saveCriterion(id: number | null, row: { kind: Criterion['k
 }
 
 export async function listScores(leadId: number): Promise<Score[]> {
-  if (isDemo()) return demo().scores.filter(x => x.lead_id === leadId);
+  if (isDemo()) return (await demoLinkedRows(demo().scores)).filter(x => x.lead_id === leadId);
   const sb = await supabaseServer();
   return readOrEmpty<Score>(sb.from('lead_scores').select('*').eq('lead_id', leadId));
 }
@@ -135,6 +136,7 @@ export async function saveScores(leadId: number, items: { criterion_id: number; 
   const s = await requirePerm('assess.edit', 'score opportunities');
   if (isDemo()) {
     const st = demo();
+    requireDemoLead(leadId, s, st);
     for (const it of items) {
       let r = st.scores.find(x => x.lead_id === leadId && x.criterion_id === it.criterion_id);
       const changed = !r || r.score !== it.score || r.rationale !== it.rationale || r.evidence !== it.evidence;
@@ -153,7 +155,7 @@ export async function saveScores(leadId: number, items: { criterion_id: number; 
 
 // ---------------- deadlines and amendments ----------------
 export const listDeadlines = cache(async (leadId?: number): Promise<DeadlineRec[]> => {
-  if (isDemo()) return demo().deadlines.filter(d => leadId == null || d.lead_id === leadId).sort((a, b) => b.created_at.localeCompare(a.created_at));
+  if (isDemo()) return (await demoLinkedRows(demo().deadlines)).filter(d => leadId == null || d.lead_id === leadId).sort((a, b) => b.created_at.localeCompare(a.created_at));
   const sb = await supabaseServer();
   let q = sb.from('lead_deadlines').select('*').order('created_at', { ascending: false });
   if (leadId != null) q = q.eq('lead_id', leadId);
@@ -165,7 +167,7 @@ export async function addAmendment(leadId: number, row: { deadline: string; sour
   if (row.verifyNow && !can(s, 'deadline.verify')) throw new NotAllowed(`Your role (${s.orgRole}) can record an amendment but not verify it. It will wait in the Review queue.`);
   if (!row.source?.trim()) throw new Error('Say where the new date comes from (corrigendum number, portal, email).');
   if (isDemo()) {
-    const st = demo(); const l = st.leads.find(x => x.id === leadId); if (!l) throw new Error('Not found');
+    const st = demo(); const l = requireDemoLead(leadId, s, st);
     const rec: DeadlineRec = { id: nextSeq(st), lead_id: leadId, kind: 'Amendment', deadline: row.deadline, previous: l.deadline, source: row.source, source_url: row.source_url, verified: row.verifyNow, verified_by: row.verifyNow ? s.user.id : null, verified_at: row.verifyNow ? now() : null, rejected: false, note: row.note, created_by: s.user.id, created_at: now() };
     st.deadlines.push(rec);
     demoLog(st, s, leadId, 'deadline', `Amendment ${rec.deadline} ${rec.verified ? '(verified)' : '(awaiting verification)'} · ${rec.source}`);
@@ -189,6 +191,7 @@ export async function reviewAmendment(id: number, verdict: 'verify' | 'reject', 
   const s = await requirePerm('deadline.verify', 'verify deadline amendments');
   if (isDemo()) {
     const st = demo(); const rec = st.deadlines.find(x => x.id === id); if (!rec) throw new Error('Amendment not found');
+    requireDemoLead(rec.lead_id, s, st);
     if (verdict === 'verify') { rec.verified = true; rec.verified_by = s.user.id; rec.verified_at = now(); rec.note = note || rec.note; applyDemoDeadline(st, s, rec); }
     else { rec.rejected = true; rec.note = note || rec.note; demoLog(st, s, rec.lead_id, 'deadline', `Rejected unverified date ${rec.deadline}${note ? ': ' + note : ''}`); }
     saveDemo(st); return rec.lead_id;
@@ -206,7 +209,7 @@ export const listDocs = cache(async (leadId?: number): Promise<LeadDoc[]> => {
   if (isDemo()) {
     const s = await getSession();
     if (!can(s, 'docs.read')) return [];
-    return demo().docs.filter(d => (leadId == null || d.lead_id === leadId) && (!d.restricted || can(s, 'docs.read_restricted')));
+    return (await demoLinkedRows(demo().docs)).filter(d => (leadId == null || d.lead_id === leadId) && (!d.restricted || can(s, 'docs.read_restricted')));
   }
   const sb = await supabaseServer();
   let q = sb.from('lead_documents').select('*').order('created_at');
@@ -221,6 +224,7 @@ export async function saveDoc(leadId: number, id: number | null, row: Row): Prom
   if (!id && !String(patch.name || '').trim()) throw new Error('Name the document.');
   if (isDemo()) {
     const st = demo();
+    requireDemoLead(leadId, s, st);
     if (id) { const d = st.docs.find(x => x.id === id && x.lead_id === leadId); if (!d) throw new Error('Not found'); Object.assign(d, patch, { updated_at: now() }); demoLog(st, s, leadId, 'document', `${d.name} — ${d.status} / ${d.review_status}`); }
     else {
       const d = { id: nextSeq(st), lead_id: leadId, name: '', kind: 'Other', version: null, url: null, status: 'Available', review_status: 'Not reviewed', issued_on: null, expires_on: null, restricted: false, note: null, added_by: s.user.id, created_at: now(), updated_at: now(), ...patch } as LeadDoc;
@@ -234,7 +238,7 @@ export async function saveDoc(leadId: number, id: number | null, row: Row): Prom
 }
 
 export const listDocRequests = cache(async (leadId?: number): Promise<DocRequest[]> => {
-  if (isDemo()) { const s = await getSession(); if (!can(s, 'docs.read')) return []; return demo().docRequests.filter(d => leadId == null || d.lead_id === leadId); }
+  if (isDemo()) { const s = await getSession(); if (!can(s, 'docs.read')) return []; return (await demoLinkedRows(demo().docRequests)).filter(d => leadId == null || d.lead_id === leadId); }
   const sb = await supabaseServer();
   let q = sb.from('doc_requests').select('*').order('created_at', { ascending: false });
   if (leadId != null) q = q.eq('lead_id', leadId);
@@ -248,6 +252,7 @@ export async function saveDocRequest(leadId: number, id: number | null, row: Row
   if (patch.status === 'Reviewed' || patch.status === 'Sent by a person') (patch as Row).reviewed_by = s.user.id;
   if (isDemo()) {
     const st = demo();
+    requireDemoLead(leadId, s, st);
     if (id) { const d = st.docRequests.find(x => x.id === id && x.lead_id === leadId); if (!d) throw new Error('Not found'); Object.assign(d, patch, { updated_at: now() }); demoLog(st, s, leadId, 'request', `Request for ${d.document} — ${d.status}`); }
     else {
       if (!String(patch.document || '').trim()) throw new Error('Which document is missing?');
@@ -265,7 +270,7 @@ export async function saveDocRequest(leadId: number, id: number | null, row: Row
 export const listTasks = cache(async (): Promise<Task[]> => {
   if (isDemo()) {
     const s = await getSession();
-    return demo().tasks.filter(t => !t.personal || t.assignee === s?.user.id || t.created_by === s?.user.id);
+    return (await demoLinkedRows(demo().tasks)).filter(t => s?.user.role === 'admin' || !t.personal || t.assignee === s?.user.id || t.created_by === s?.user.id);
   }
   const sb = await supabaseServer();
   return readOrEmpty<Task>(sb.from('tasks').select('*').order('due_on', { ascending: true, nullsFirst: false }).limit(3000));
@@ -278,6 +283,7 @@ export async function createTask(row: { lead_id: number | null; title: string; d
   if (row.personal) row.assignee = s.user.id;
   if (isDemo()) {
     const st = demo();
+    if (row.lead_id != null) requireDemoLead(row.lead_id, s, st);
     const t: Task = { id: nextSeq(st), ...row, status: 'Open', created_by: s.user.id, done_note: null, done_at: null, created_at: now(), updated_at: now() };
     st.tasks.push(t);
     if (!t.personal) demoLog(st, s, t.lead_id, 'task', `${t.title} — Open${t.assignee ? ' · ' + (st.members.find(m => m.id === t.assignee)?.full_name || '') : ''}`);
@@ -376,7 +382,7 @@ export async function savePartner(id: number | null, row: Row): Promise<number> 
 }
 
 export const listLeadPartners = cache(async (): Promise<LeadPartner[]> => {
-  if (isDemo()) { const s = await getSession(); return can(s, 'partners.read') ? demo().leadPartners : []; }
+  if (isDemo()) { const s = await getSession(); return can(s, 'partners.read') ? demoLinkedRows(demo().leadPartners) : []; }
   const sb = await supabaseServer();
   return readOrEmpty<LeadPartner>(sb.from('lead_partners').select('*'));
 });
@@ -385,7 +391,7 @@ export async function linkPartner(leadId: number, partnerId: number, row: { need
   const s = await requirePerm('assess.edit', 'link partners to opportunities');
   if (!id && !String(row.gap_note || '').trim()) throw new Error('Explain which requirement or delivery gap this partner covers.');
   if (isDemo()) {
-    const st = demo(); const name = st.partners.find(p => p.id === partnerId)?.name || 'partner';
+    const st = demo(); requireDemoLead(leadId, s, st); const name = st.partners.find(p => p.id === partnerId)?.name || 'partner';
     if (id) { const lp = st.leadPartners.find(x => x.id === id && x.lead_id === leadId); if (!lp) throw new Error('Not found'); Object.assign(lp, row); demoLog(st, s, leadId, 'partner', `${name} — ${lp.need} / ${lp.status}`); }
     else {
       if (st.leadPartners.some(x => x.lead_id === leadId && x.partner_id === partnerId)) throw new Error('This partner is already linked.');
@@ -402,7 +408,7 @@ export async function linkPartner(leadId: number, partnerId: number, row: { need
 export async function unlinkPartner(leadId: number, id: number): Promise<void> {
   const s = await requirePerm('assess.edit', 'remove partner links');
   if (isDemo()) {
-    const st = demo(); const lp = st.leadPartners.find(x => x.id === id && x.lead_id === leadId);
+    const st = demo(); requireDemoLead(leadId, s, st); const lp = st.leadPartners.find(x => x.id === id && x.lead_id === leadId);
     if (lp) { st.leadPartners = st.leadPartners.filter(x => x.id !== id); demoLog(st, s, leadId, 'partner', `removed ${st.partners.find(p => p.id === lp.partner_id)?.name || 'partner'}`); }
     saveDemo(st); return;
   }
@@ -508,7 +514,7 @@ export async function addRelNote(relationshipId: number, body: string): Promise<
 // ---------------- integration events (meetings, Chat notifications) ----------------
 export const listEvents = cache(async (): Promise<IntegrationEvent[]> => {
   const s = await getSession(); if (!s) return [];
-  if (isDemo()) return demo().events.filter(e => e.created_by === s.user.id || can(s, 'audit.read')).sort((a, b) => b.created_at.localeCompare(a.created_at));
+  if (isDemo()) return (await demoLinkedRows(demo().events)).filter(e => e.created_by === s.user.id || can(s, 'audit.read')).sort((a, b) => b.created_at.localeCompare(a.created_at));
   const sb = await supabaseServer();
   return readOrEmpty<IntegrationEvent>(sb.from('integration_events').select('*').order('created_at', { ascending: false }).limit(300));
 });

@@ -5,9 +5,10 @@ import { isDemo } from './env';
 import { demo, saveDemo } from './demo';
 import { supabaseServer } from './supabase/server';
 
-export const TOUR_VERSION = '2026-11-lead-tracker';
+import { TOURS_VERSION } from './tours';
+export const TOUR_VERSION = TOURS_VERSION;
 /** Features that get a "New" badge in the menu until the person opens them. */
-export const NEW_FEATURES = ['tracker', 'followups', 'preleads', 'events', 'people', 'cohorts'] as const;
+export const NEW_FEATURES = ['tracker', 'followups', 'preleads', 'events', 'people', 'cohorts', 'newopps', 'help'] as const;
 
 export interface Onboarding { tour_version: string | null; tour_done_at: string | null; seen_features: string[] }
 
