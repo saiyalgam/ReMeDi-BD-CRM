@@ -33,4 +33,7 @@ export async function searchRunAction() {
 }
 export async function termAddAction(fd: FormData) { await go('/settings/search', async () => { await crawl.addTerm(str(fd, 'query')); return 'Search added. It runs in the next daily search.'; }); }
 export async function termToggleAction(fd: FormData) { await go('/settings/search', async () => { await crawl.setTerm(Number(str(fd, 'id')), str(fd, 'active') === '1'); return 'Saved.'; }); }
-export async function pageAddAction(fd: FormData) { await go('/settings/search?show=Skipped', async () => { await crawl.addPageAnyway(str(fd, 'key')); return 'Sent to New Opportunities.'; }); }
+export async function pagesAddAction(fd: FormData) {
+  const show = str(fd, 'show') === 'Waiting' ? 'Waiting' : str(fd, 'show') === 'Failed' ? 'Failed' : 'Skipped';
+  await go(`/settings/search?show=${show}`, async () => { const n = await crawl.addPagesAnyway(fd.getAll('key').map(String)); return `${n} sent to New Opportunities.`; });
+}

@@ -115,6 +115,9 @@ test('found pages are added or left out with a reason', () => {
   const none = judge({ ...base, deadline: 'soon', fit: undefined }, page, today); assert.ok(none.add); assert.equal(none.row.deadline, ''); assert.equal(none.row.fit_score, null);
   assert.equal(judge({ ...base, open_for_applications: false }, page, today).add, true);
   assert.ok(worthReading('Supply of ECG machines tender', '').ok); assert.ok(!worthReading('Office chairs tender', '').ok);
+  // real titles from the first live run
+  for (const t of ['119 Govt Medical College tenders in Rajasthan 2026', 'Medical Services Tenders – 27 Open Tenders in South Africa', 'Healthcare tender jobs']) assert.ok(!worthReading(t, '').ok, t);
+  for (const t of ['RFP-2026-126 - Digital Health Pilot', 'Tenders are invited for supply of ECG machines']) assert.ok(worthReading(t, '').ok, t);
 });
 
 test('the most promising pages are read first', () => {

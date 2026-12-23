@@ -1481,3 +1481,6 @@ a.plain:hover { color: var(--accent); }
   .strip-row.funder { grid-template-columns: minmax(0, 1fr) auto; }
   .strip-row.funder .strip-bar { grid-column: 1 / -1; grid-row: 2; height: 10px; }
 }
+.tickbar { padding: 0 18px 14px; gap: 12px; flex-wrap: wrap; align-items: center; }
+.tick { width: 20px; height: 20px; accent-color: var(--accent); }
+.tickall { min-height: 40px; gap: 8px; cursor: pointer; }

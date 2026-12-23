@@ -52,6 +52,9 @@ const CALL = /\b(tenders?|bids?|rfps?|rfqs?|eois?|expressions? of interest|propo
 /** Before paying to read a page: does its title or preview look like a health opportunity? */
 export function worthReading(title: string, snippet: string): { ok: boolean; reason: string } {
   const t = `${title} ${snippet}`;
+  if (/\b(jobs?|careers?|vacanc(?:y|ies)|hiring|recruitment)\b/i.test(title)) return { ok: false, reason: 'A job advert' };
+  // "119 Medical College tenders in Rajasthan", but not "Tenders are invited for ECG machines"
+  if (/\b(tenders|bids & rfps|grant opportunities|funding opportunities)\b/i.test(title) && !/invit/i.test(title)) return { ok: false, reason: 'A list of many opportunities: open it and check' };
   if (!HEALTH.test(t)) return { ok: false, reason: 'Title and preview do not mention health' };
   if (!CALL.test(t)) return { ok: false, reason: 'Title and preview do not mention a tender, grant or proposal' };
   return { ok: true, reason: '' };
