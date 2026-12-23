@@ -8,6 +8,14 @@
     {
       "path": "/api/cron/news",
       "schedule": "30 1 * * *"
+    },
+    {
+      "path": "/api/cron/search",
+      "schedule": "0 2 * * *"
+    },
+    {
+      "path": "/api/cron/search-late",
+      "schedule": "0 4 * * *"
     }
   ]
 }

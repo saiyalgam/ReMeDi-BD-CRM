@@ -443,3 +443,10 @@ export const TIER_HELP: Record<Tier, string> = {
   Admin: 'Runs the system and sees every item, private ones included'
 };
 export interface MessageFile { id: number; name: string; size_bytes: number; mime_type: string }
+
+// ---------------- update 13: daily Firecrawl search, DaanVeda funders ----------------
+export interface SearchTerm { id: number; query: string; active: boolean; last_run_at: string | null; last_new: number }
+export type PageStatus = 'Waiting' | 'Added' | 'Skipped' | 'Failed';
+export interface SearchPage { url_key: string; url: string; title: string; snippet: string; term_id: number | null; status: PageStatus; reason: string | null; tries: number; found_at: string; read_at: string | null }
+export interface SearchRun { id: number; started_at: string; finished_at: string | null; trigger: 'schedule' | 'manual'; searches: number; new_pages: number; pages_read: number; added: number; credits: number; note: string | null }
+export interface ApiUsage { id: number; provider: 'firecrawl' | 'daanveda'; key_slot: number | null; what: string; detail: string | null; credits: number; ok: boolean; user_id: string | null; created_at: string }

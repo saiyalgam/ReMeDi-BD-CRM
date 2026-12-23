@@ -15,7 +15,8 @@ import { appEnv, isDemo, supabaseConfig } from '@/lib/env';
 import { listInputRequests, pendingFor } from '@/lib/requests';
 import { todayIST } from '@/lib/format';
 import { can } from '@/lib/perm';
-import { isOpen } from '@/lib/views';
+import { isOpen, isOverdue } from '@/lib/views';
+import { isOpenWork } from '@/lib/work';
 import { lockAction } from '@/app/pin-actions';
 import { getPin } from '@/lib/pin';
 import { pinSecret } from '@/lib/pin-cookie';
@@ -23,7 +24,6 @@ import { ProductTour, ReplayTourButton } from '@/components/ProductTour';
 import { TOURS, tourFor } from '@/lib/tours';
 import { getOnboarding, TOUR_VERSION } from '@/lib/onboarding';
 import { ACTIVE_STAGES, tierOf } from '@/lib/types';
-import { focusLeads } from '@/lib/focus';
 
 export default async function CrmLayout({ children }: { children: React.ReactNode }) {
   await connection();
@@ -53,15 +53,12 @@ export default async function CrmLayout({ children }: { children: React.ReactNod
   const tier = tierOf(session.orgRole, isAdmin);
   const due = myAsks + fu.contacts.filter(c => c.followup_on! <= today).length + fu.preLeads.filter(p => p.due_on && p.due_on <= today).length
     + tasks.filter(t => t.assignee === me && (t.status === 'Open' || t.status === 'In progress') && t.due_on && t.due_on <= today).length;
-  const upcoming = events.filter(e => !['Closed', 'Skipped'].includes(e.status) && (!e.ends_on || e.ends_on >= today)).length;
   const outreach = can(session, 'outreach.read');
+  // update 12: the Team badge counts only what waits on me: questions to answer, items returned to me, my overdue items
+  const waitingOnMe = myAsks + leads.filter(l => l.assigned_to === me && isOpenWork(l) && (l.approval_status === 'Returned' || isOverdue(l))).length;
   const canAddLead = can(session, 'opp.create');
   const canAddOutreach = can(session, 'outreach.edit');
   const canAddTask = can(session, 'tasks.create');
-  // Quiet menu: numbers only where someone has to act, never the size of the whole pipeline.
-  const focusN = focusLeads(leads).top.length;
-  const approvals = leads.filter(l => l.approval_status === 'Pending' && isOpen(l)).length;
-  const myDueTasks = tasks.filter(t => t.assignee === me && (t.status === 'Open' || t.status === 'In progress') && t.due_on && t.due_on <= today).length;
 
   return (
     <div className="shell v5">
@@ -72,45 +69,27 @@ export default async function CrmLayout({ children }: { children: React.ReactNod
           <span>Opportunity CRM</span>
         </Link>
         <Suspense>
+          {/* update 12: six main items for every role, everything else under More (old pages still open by link) */}
           <NavLinks title="Main menu" items={[
             { href: '/', label: 'Home', icon: <Icon name="home" /> },
-            { href: '/work', label: 'Work', icon: <Icon name="list" />, match: '/work' },
+            { href: '/work', label: 'Work', icon: <Icon name="list" />, match: '/work', tour: 'nav-work' },
             { href: '/intake', label: 'New Opportunities', count: newOpps || undefined, icon: <Icon name="spark" />, match: '/intake', tour: 'nav-newopps', feature: 'newopps', isNew: isNew('newopps') },
-            ...(tier !== 'BDO' ? [{ href: '/team/board', label: 'Team', icon: <Icon name="users" />, match: '/team/board' }] : []),
-            { href: '/knowledge', label: 'Company Documents', icon: <Icon name="book" />, match: '/knowledge' }
+            { href: '/team', label: tier === 'BDO' ? 'My work' : 'Team', count: waitingOnMe || undefined, alert: waitingOnMe > 0, icon: <Icon name="users" />, match: '/team', tour: 'nav-team' },
+            { href: '/insights', label: 'Insights', icon: <Icon name="chart" />, match: '/insights', tour: 'nav-insights' }
+          ]} />
+          <NavLinks title="More" collapsible items={[
+            ...(outreach ? [{ href: '/people', label: 'People & PoCs', icon: <Icon name="users" />, match: '/people', tour: 'nav-people', feature: 'people', isNew: isNew('people') }] : []),
+            ...(outreach ? [{ href: '/events', label: 'Events', icon: <Icon name="calendar" />, match: '/events', tour: 'nav-events', feature: 'events', isNew: isNew('events') }] : []),
+            ...(canAddLead ? [{ href: '/funders', label: 'Find funders', icon: <Icon name="search" />, match: '/funders' }] : []),
+            { href: '/partners', label: 'Partners', icon: <Icon name="users" />, match: '/partners' },
+            { href: '/knowledge', label: 'Company Documents', icon: <Icon name="book" />, match: '/knowledge' },
+            { href: '/news', label: 'News', icon: <Icon name="news" />, match: '/news' },
+            { href: '/help', label: 'Help & tours', icon: <Icon name="book" />, match: '/help', tour: 'nav-help', feature: 'help', isNew: isNew('help') }
           ]} />
           {isAdmin ? <NavLinks title="Admin" collapsible items={[
             { href: '/settings', tour: 'nav-settings', label: 'Settings', icon: <Icon name="gear" />, match: '/settings' },
-            { href: '/team', tour: 'nav-team', label: 'Users & access', icon: <Icon name="users" /> }
+            { href: '/settings/access', tour: 'nav-admin', label: 'Users & access', icon: <Icon name="users" />, match: '/settings/access' }
           ]} /> : null}
-          <NavLinks title="More" collapsible items={[
-            { href: '/tracker', label: 'Lead Tracker', count: focusN || undefined, icon: <Icon name="board" />, match: '/tracker', tour: 'nav-tracker', feature: 'tracker', isNew: isNew('tracker') },
-            { href: '/followups', label: 'My follow-ups', count: due || undefined, alert: due > 0, icon: <Icon name="bell" />, match: '/followups', feature: 'followups', isNew: isNew('followups') },
-            ...(outreach ? [
-              { href: '/pre-leads', label: 'Pre-Leads', icon: <Icon name="flag" />, match: '/pre-leads', tour: 'nav-preleads', feature: 'preleads', isNew: isNew('preleads') },
-              { href: '/events', label: 'Events', icon: <Icon name="calendar" />, match: '/events', tour: 'nav-events', feature: 'events', isNew: isNew('events') },
-              { href: '/people', label: 'People & PoCs', icon: <Icon name="users" />, match: '/people', tour: 'nav-people', feature: 'people', isNew: isNew('people') }
-            ] : []),
-            { href: '/review', tour: 'nav-review', label: 'Review queue', count: approvals || undefined, alert: approvals > 0, icon: <Icon name="inbox" />, match: '/review' },
-            { href: '/leads?type=tender', label: 'Tenders', icon: <Icon name="list" /> },
-            { href: '/leads?type=grant,csr', label: 'Grants & CSR', icon: <Icon name="award" /> },
-            { href: '/leads?type=private', label: 'Private leads', icon: <Icon name="users" /> },
-            ...(outreach ? [{ href: '/cohorts', label: 'Cohorts', icon: <Icon name="target" />, match: '/cohorts', feature: 'cohorts', isNew: isNew('cohorts') }] : []),
-            { href: '/partners', label: 'Partners', icon: <Icon name="users" />, match: '/partners' },
-            ...(can(session, 'reports.read') ? [{ href: '/reports', tour: 'nav-reports', label: 'Reports', icon: <Icon name="chart" />, match: '/reports' }] : []),
-            { href: '/leads', label: 'All opportunities', icon: <Icon name="list" /> },
-            { href: '/pipeline-overview', label: 'Pipeline overview', icon: <Icon name="chart" />, match: '/pipeline-overview' },
-            { href: '/tasks', tour: 'nav-tasks', label: 'Tasks', count: myDueTasks || undefined, alert: myDueTasks > 0, icon: <Icon name="check" />, match: '/tasks' },
-            { href: '/my', label: 'My relationships', icon: <Icon name="user" />, match: '/my' },
-            { href: '/activity', label: 'Team activity', icon: <Icon name="pulse" />, match: '/activity' },
-            { href: '/news', label: 'News', icon: <Icon name="news" />, match: '/news' },
-            { href: '/strategy', label: 'Strategy', icon: <Icon name="target" />, match: '/strategy' },
-            { href: '/help', label: 'Help & tours', icon: <Icon name="book" />, match: '/help', tour: 'nav-help', feature: 'help', isNew: isNew('help') },
-            ...(!isAdmin ? [
-              { href: '/settings', tour: 'nav-settings', label: 'Settings', icon: <Icon name="gear" />, match: '/settings' },
-              { href: '/team', tour: 'nav-team', label: 'Member directory', icon: <Icon name="users" /> }
-            ] : [])
-          ]} />
         </Suspense>
         {session.demo ? (
           <form action={demoActAsAction} className="demo-as">

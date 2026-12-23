@@ -66,3 +66,71 @@ test('planUpdate: crawler only extends deadlines; reviewed files refresh the ass
   const decided = planUpdate({ ...existing, decision: 'Go' }, lead, row, 'update');
   assert.equal(decided.decision, undefined);         // never overrides a team decision
 });
+
+// ---------------- update 13 ----------------
+import { readFileSync } from 'node:fs';
+import { judge, keyAllowance, pickTerms, readOrder, STARTER_TERMS, urlKey, worthReading } from '../lib/crawl-plan.ts';
+import { listOf, rupees, splitByYear, yearBefore } from '../lib/funders-calc.ts';
+
+test('credits last until each key refreshes, and are never overspent', () => {
+  const start = Date.parse('2026-12-01T02:00:00Z'); const resetsAt = new Date(start + 30 * 864e5).toISOString();
+  let remaining = 1000; const spent = [];
+  for (let d = 0; d < 30; d++) {
+    const now = new Date(start + d * 864e5 + 1000); const n = keyAllowance({ slot: 1, remaining, resetsAt, spentToday: 0, ok: true }, now);
+    // the second run of the day gets only what the first left over
+    assert.ok(keyAllowance({ slot: 1, remaining: remaining - n, resetsAt, spentToday: n, ok: true }, new Date(now.getTime() + 72e5)) <= 1);
+    remaining -= n; spent.push(n);
+  }
+  assert.ok(remaining >= 20 && remaining <= 25, `left ${remaining}`);
+  assert.ok(Math.max(...spent) - Math.min(...spent) <= 2, spent.join());
+  assert.equal(keyAllowance({ slot: 1, remaining: 900, resetsAt, spentToday: 0, ok: false }, new Date(start)), 0);
+  assert.equal(keyAllowance({ slot: 1, remaining: 15, resetsAt, spentToday: 0, ok: true }, new Date(start)), 0);
+});
+
+test('every search gets its turn', () => {
+  let terms = STARTER_TERMS.map((query, i) => ({ id: i + 1, query, active: i !== 0, last_run_at: null }));
+  const seen = new Set(); let days = 0; const t0 = Date.parse('2026-12-01T02:00:00Z');
+  while (seen.size < terms.length - 1 && days < 10) {
+    const now = new Date(t0 + days++ * 864e5);
+    for (const t of pickTerms(terms, 130, now)) { seen.add(t.id); t.last_run_at = now.toISOString(); }
+  }
+  assert.ok(days <= 2, `took ${days} days`); assert.ok(!seen.has(1));
+  assert.equal(pickTerms(terms, 1, new Date()).length, 0);
+});
+
+test('the same page has one key, and unsafe links have none', () => {
+  assert.equal(urlKey('https://www.a.in/x/?utm_source=q&b=2&a=1#top'), urlKey('http://a.in/x?a=1&b=2'));
+  assert.notEqual(urlKey('https://a.in/x?id=1'), urlKey('https://a.in/x?id=2'));
+  assert.equal(urlKey('javascript:alert(1)'), null);
+});
+
+test('found pages are added or left out with a reason', () => {
+  const page = { url: 'https://nhm.gov.in/t/1', title: 'Page', key: 'nhm.gov.in/t/1' }; const today = '2026-12-23';
+  const base = { page_kind: 'one opportunity', open_for_applications: true, health_related: true, title: 'Telemedicine kits', kind: 'Tender', fit: 88, deadline: '2027-01-20', country: 'India' };
+  const ok = judge(base, page, today); assert.ok(ok.add);
+  const n = normalizeIngestRow(ok.row, today); assert.ok(n.ok); assert.equal(n.lead.deadline, '2027-01-20'); assert.equal(n.lead.lead_type, 'Tender'); assert.equal(n.lead.priority, 'Apply');
+  assert.equal(judge({ ...base, deadline: '2026-12-01' }, page, today).add, false);
+  assert.equal(judge({ ...base, health_related: false }, page, today).add, false);
+  assert.equal(judge({ ...base, page_kind: 'list of opportunities' }, page, today).add, false);
+  const none = judge({ ...base, deadline: 'soon', fit: undefined }, page, today); assert.ok(none.add); assert.equal(none.row.deadline, ''); assert.equal(none.row.fit_score, null);
+  assert.equal(judge({ ...base, open_for_applications: false }, page, today).add, true);
+  assert.ok(worthReading('Supply of ECG machines tender', '').ok); assert.ok(!worthReading('Office chairs tender', '').ok);
+});
+
+test('the most promising pages are read first', () => {
+  const p = (title, url_key, found_at) => ({ title, url_key, found_at });
+  const o = readOrder([p('Budget news', 'x.com/1', '1'), p('ECG tender', 'x.com/2', '3'), p('ECG tender', 'nhm.gov.in/3', '4'), p('ECG tender', 'x.com/4', '2')]);
+  assert.deepEqual(o.map(x => x.url_key), ['nhm.gov.in/3', 'x.com/4', 'x.com/2', 'x.com/1']);
+});
+
+test('the database seeds the same searches as demo mode', () => {
+  const sql = readFileSync(new URL('../supabase/update-13.sql', import.meta.url), 'utf8');
+  for (const t of STARTER_TERMS) assert.ok(sql.includes(`'${t}'`), t);
+});
+
+test('CSR sums by year and sector', () => {
+  const y = splitByYear([{ financial_year: '2023-24', sector: 'Health Care', amount_spent: '5' }, { financial_year: '2024-25', sector: 'Health Care', amount_spent: '30' }, { financial_year: '2024-25', sector: 'Education', amount_spent: '70' }, { financial_year: '2024-25', sector: 'Education', amount_spent: null }]);
+  assert.deepEqual([y[0].year, y[0].total, y[0].health, y[0].sectors[0].name], ['2024-25', 100, 30, 'Education']);
+  assert.equal(rupees('753205341.63'), '₹75.32 Cr'); assert.equal(rupees(null), 'Not given'); assert.equal(yearBefore('2024-25'), '2023-24'); assert.equal(yearBefore('2000-01'), '1999-00');
+  assert.deepEqual(listOf('Orissa,Nec/ Not Mentioned,Goa,Goa'), ['Odisha', 'Goa']);
+});

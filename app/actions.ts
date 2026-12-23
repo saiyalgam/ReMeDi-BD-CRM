@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import * as data from '@/lib/data';
+import { demo, saveDemo } from '@/lib/demo';
 import * as ext from '@/lib/data-ext';
 import * as kb from '@/lib/kb';
 import * as drive from '@/lib/drive-data';
@@ -546,7 +547,7 @@ export async function deleteViewAction(fd: FormData) {
 }
 
 // ---------------- settings (admin) ----------------
-async function teamAction(fn: () => Promise<void>, ok: string, path = '/team') { await run(path, fn, ok); }
+async function teamAction(fn: () => Promise<void>, ok: string, path = '/settings/access') { await run(path, fn, ok); }
 
 export async function nameAction(fd: FormData) { await teamAction(() => data.updateMyName(str(fd, 'full_name')), 'Name saved.'); }
 export async function roleAction(fd: FormData) {
@@ -555,7 +556,7 @@ export async function roleAction(fd: FormData) {
 }
 export async function orgRoleAction(fd: FormData) {
   const r = str(fd, 'org_role');
-  await teamAction(() => data.setOrgRole(str(fd, 'id'), (ORG_ROLES as readonly string[]).includes(r) ? r as OrgRole : null), 'Organisation role updated.', back(fd, '/team'));
+  await teamAction(() => data.setOrgRole(str(fd, 'id'), (ORG_ROLES as readonly string[]).includes(r) ? r as OrgRole : null), 'Organisation role updated.', back(fd, '/settings/access'));
 }
 export async function accessAddAction(fd: FormData) { await teamAction(() => data.addAccess(str(fd, 'pattern'), str(fd, 'note')), 'Access added.'); }
 export async function accessRemoveAction(fd: FormData) { await teamAction(() => data.removeAccess(str(fd, 'pattern')), 'Access removed.'); }
@@ -582,6 +583,7 @@ export async function criterionAction(fd: FormData) {
 export async function demoActAsAction(fd: FormData) {
   if (!isDemo()) return;
   (await cookies()).set(data.DEMO_AS_COOKIE, str(fd, 'as'), { path: '/', httpOnly: true, sameSite: 'lax' });
+  { const st = demo(); st.lastSeen = { ...(st.lastSeen || {}), [str(fd, 'as')]: new Date().toISOString() }; saveDemo(st); } // demo "sign-in" time
   // demo only: switching the sample user keeps this browser unlocked (the PIN screen is shown once per browser session)
   const t = await signToken('unlock', str(fd, 'as'), UNLOCK_HOURS * 3600e3);
   if (t) (await cookies()).set(UNLOCK_COOKIE, t, cookieOptions);

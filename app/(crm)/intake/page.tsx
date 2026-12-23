@@ -77,7 +77,7 @@ export default async function NewOpportunitiesPage({ searchParams }: { searchPar
   return (
     <>
       <PageHead eyebrow="New Opportunities" title="Review new opportunities" crumbs={[{ href: '/', label: 'Dashboard' }]}
-        actions={can(s, 'opp.create') ? <Link className="btn" href="/settings/import">Import spreadsheet or JSON</Link> : undefined}>
+        actions={can(s, 'opp.create') ? <span className="inline"><Link className="btn" href="/funders">Find funders</Link><Link className="btn" href="/settings/import">Import spreadsheet or JSON</Link></span> : undefined}>
         Found by the crawler or imported. Open one to check eligibility and ask for input, then Add to Work or set it aside. Sorted by fit. {run ? `Last crawler delivery ${ago(run.run_at)} (${fmtDateTime(run.run_at)} IST): ${run.inserted} new of ${run.received}.` : 'No crawler delivery yet.'}
       </PageHead>
       <Notes sp={sp} />

@@ -1,10 +1,14 @@
 import Link from 'next/link';
+import { notFound } from 'next/navigation';
 import { Due, Empty, Icon, PageHead, Ref, StagePill, TypeTag, Who } from '@/components/ui';
 import { WorkPrivacyToggle } from '@/components/WorkPrivacyToggle';
 import { getSession, listLeads, listMembers } from '@/lib/data';
 import { nameOf } from '@/lib/format';
 import { LEAD_TYPES, type LeadType } from '@/lib/types';
 import { byDeadline, isOpenWork } from '@/lib/work';
+import { isOverdue } from '@/lib/views';
+import { inScope } from '@/lib/scope';
+import { listInputRequests } from '@/lib/requests';
 
 const OWNERS = [['all', 'Everyone'], ['mine', 'Mine'], ['unassigned', 'Unassigned']] as const;
 const STATES = [['open', 'Open'], ['closed', 'Closed'], ['all', 'All']] as const;
@@ -14,8 +18,19 @@ export default async function WorkPage({ searchParams }: { searchParams: Promise
   const [params, session, leads, members] = await Promise.all([searchParams, getSession(), listLeads(), listMembers()]);
   if (!session) return null;
   const me = session.user.id;
-  const owner = OWNERS.find(([key]) => key === params.owner)?.[0] ?? 'all';
-  const state = STATES.find(([key]) => key === params.state)?.[0] ?? 'open';
+  // update 12: owner can also be one person (from the Team page), checked against the viewer's hierarchy scope.
+  // Outside scope -> not found (never "forbidden", so nothing leaks about other people).
+  const person = typeof params.owner === 'string' && /^[0-9a-f-]{36}$/i.test(params.owner) ? members.find(m => m.id === params.owner) : undefined;
+  if (typeof params.owner === 'string' && /^[0-9a-f-]{36}$/i.test(params.owner) && (!person || !inScope(session, person))) notFound();
+  const owner = person ? 'person' : OWNERS.find(([key]) => key === params.owner)?.[0] ?? 'all';
+  // update 12: "overdue" and "waiting" (questions to answer, items returned to rework) are open items with a problem
+  const problem = params.state === 'overdue' || params.state === 'waiting' ? params.state : null;
+  const state = problem ? 'open' : STATES.find(([key]) => key === params.state)?.[0] ?? 'open';
+  const fromTeam = params.from === 'team';
+  const waitingIds = new Set<number>();
+  if (problem === 'waiting' && person) {
+    for (const r of await listInputRequests()) if (!r.cancelled && r.recipients.some(x => x.user_id === person.id && x.status === 'Pending')) waitingIds.add(r.lead_id);
+  }
   const requestedTypes = typeof params.type === 'string' ? params.type.split(',') : [];
   const types = LEAD_TYPES.filter(type => requestedTypes.includes(type));
   const privateOnly = params.visibility === 'private';
@@ -23,6 +38,9 @@ export default async function WorkPage({ searchParams }: { searchParams: Promise
   const matching = leads.filter(lead => lead.verification === 'Correct'
     && (owner !== 'mine' || lead.assigned_to === me)
     && (owner !== 'unassigned' || !lead.assigned_to)
+    && (!person || lead.assigned_to === person.id || (problem === 'waiting' && waitingIds.has(lead.id)))
+    && (problem !== 'overdue' || isOverdue(lead))
+    && (problem !== 'waiting' || waitingIds.has(lead.id) || lead.approval_status === 'Returned')
     && (state === 'all' || isOpenWork(lead) === (state === 'open'))
     && (!privateOnly || lead.visibility === 'Private'));
   const rows = matching.filter(lead => !types.length || types.includes(lead.lead_type)).sort(byDeadline);
@@ -35,7 +53,8 @@ export default async function WorkPage({ searchParams }: { searchParams: Promise
     const nextOwner = filters.owner ?? owner;
     const nextState = filters.state ?? state;
     const nextTypes = filters.types ?? types;
-    if (nextOwner !== 'all') query.set('owner', nextOwner);
+    if (nextOwner === 'person' && person) query.set('owner', person.id);
+    else if (nextOwner !== 'all') query.set('owner', nextOwner);
     if (nextState !== 'open') query.set('state', nextState);
     if (nextTypes.length) query.set('type', nextTypes.join(','));
     if (filters.privateOnly ?? privateOnly) query.set('visibility', 'private');
@@ -45,8 +64,9 @@ export default async function WorkPage({ searchParams }: { searchParams: Promise
 
   return (
     <>
-      <PageHead title="Work" actions={<Link className="btn" href="/tracker?scope=work"><Icon name="board" />Board</Link>}>
-        {rows.length} verified {rows.length === 1 ? 'opportunity' : 'opportunities'}
+      <PageHead title={person ? `Work: ${person.full_name || person.email}` : 'Work'} crumbs={fromTeam ? [{ href: '/team', label: 'Team' }] : undefined}
+        actions={<Link className="btn" href="/tracker?scope=work"><Icon name="board" />Board</Link>}>
+        {rows.length} {problem === 'overdue' ? 'overdue ' : problem === 'waiting' ? 'waiting ' : ''}work {rows.length === 1 ? 'item' : 'items'}{person ? <> · <Link href="/work">Show everyone</Link></> : null}
       </PageHead>
       <section className="card work-filters" aria-label="Work filters">
         <nav aria-label="Opportunity type">

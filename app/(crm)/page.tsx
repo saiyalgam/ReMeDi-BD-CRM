@@ -69,7 +69,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
             <Metric label="New opportunities waiting" value={newItems.length} href="/intake" />
             <Metric label="Possible duplicates" value={duplicates.length} href="/review?tab=duplicates" />
             <Metric label="Items with inactive owners" value={needsOwner.length} href="#owner-health" />
-            <Metric label="Active users" value={active.size} href="/team" />
+            <Metric label="Active users" value={active.size} href="/settings/access" />
           </div>
           <div className="grid2">
             <Panel title="New opportunities waiting" link="/intake"><LeadRows leads={newItems} /></Panel>
@@ -79,7 +79,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
             <Panel title="Items with inactive owners" id="owner-health">
               {needsOwner.length ? <ul className="home-rows">{needsOwner.slice(0, LIMIT).map(lead => <Row key={lead.id} href={'/leads/' + lead.id} label={lead.title} detail={nameOf(members, lead.assigned_to) || 'Owner is missing'} end={<Due deadline={lead.deadline} />} />)}</ul> : <Quiet>All assigned open items have an active owner.</Quiet>}
             </Panel>
-            <Panel title="Crawler status" link="/team" linkText="Users & access">
+            <Panel title="Crawler status" link="/settings/access" linkText="Users & access">
               {run ? <><p className="muted">Last run {fmtDateTime(run.run_at)} IST</p><p>{run.inserted} new · {run.updated ?? 0} updated · {run.received} received</p>{run.note ? <Quiet>{run.note}</Quiet> : null}</> : <Quiet>No runs recorded.</Quiet>}
             </Panel>
           </div>

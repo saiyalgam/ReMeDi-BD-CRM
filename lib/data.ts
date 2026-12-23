@@ -134,6 +134,28 @@ export const listActivity = cache(async (limit = 400): Promise<Activity[]> => {
   return check(await sb.from('lead_activity').select('*').order('created_at', { ascending: false }).order('id', { ascending: false }).limit(limit)) as Activity[];
 });
 
+/** update 12: history rows since a date, without the 400-row cap (Insights). Same row-level security as listActivity. */
+export const listActivitySince = cache(async (fromISO: string, actions: string[] = ['created', 'verified', 'stage', 'approval', 'recommendation', 'decision']): Promise<Activity[]> => {
+  if (isDemo()) return (await demoLinkedRows(demo().activity)).filter(a => a.created_at >= fromISO && actions.includes(a.action));
+  const sb = await supabaseServer();
+  const out: Activity[] = [];
+  for (let from = 0; from < 50000; from += 1000) {
+    const page = check(await sb.from('lead_activity').select('*').gte('created_at', fromISO).in('action', actions).order('id', { ascending: true }).range(from, from + 999)) as Activity[];
+    out.push(...page);
+    if (page.length < 1000) break;
+  }
+  return out;
+});
+
+/** update 12: last sign-in for the people in the viewer's scope (team_last_seen() in update-12.sql; demo keeps a map). */
+export const lastSeenMap = cache(async (): Promise<Map<string, string>> => {
+  if (isDemo()) return new Map(Object.entries(demo().lastSeen || {}));
+  const sb = await supabaseServer();
+  const { data, error } = await sb.rpc('team_last_seen');
+  if (error || !Array.isArray(data)) return new Map(); // update-12.sql not installed yet: shown as "—"
+  return new Map((data as { user_id: string; last_sign_in_at: string | null }[]).filter(r => r.last_sign_in_at).map(r => [r.user_id, r.last_sign_in_at!]));
+});
+
 export const listNews = cache(async (): Promise<NewsItem[]> => {
   if (isDemo()) return [...demo().news].sort((a, b) => (b.published_at || '').localeCompare(a.published_at || ''));
   const sb = await supabaseServer();

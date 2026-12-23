@@ -9,7 +9,7 @@ export type TourKey = 'everyone' | 'bd' | 'manager' | 'leadership' | 'admin';
 export interface Tour { key: TourKey; title: string; who: string; minutes: number; summary: string; steps: TourStep[] }
 
 /** Bump when the tours change enough that everyone should see theirs once more. */
-export const TOURS_VERSION = '2026-12-tours-v10';
+export const TOURS_VERSION = '2026-12-tours-v12';
 
 const WELCOME = (what: string): TourStep => ({ href: '/', title: 'Welcome, {name}', body: `${what} Use Next / Back or the arrow keys; Esc closes. You can replay this tour, or any other role's tour, from Help in the menu.` });
 const DONE = (body: string): TourStep => ({ href: '/help', title: 'You are all set', body });
@@ -68,7 +68,7 @@ export const TOURS: Record<TourKey, Tour> = {
       { href: '/leads/{lead}', target: 'owner-card', title: 'Take it, or give it back', body: 'If nobody owns an opportunity you can take it. You can give back your own. Moving work between other people is for managers.' },
       { href: '/leads/{lead}', target: 'stage-card', title: 'Move the stage', body: 'Identified → Screening → Under consideration → Partnering → In preparation → Submitted → Clarification → Won / Lost / Dropped / Banked. The stage is the one thing everyone reads, so keep it current.' },
       { href: '/leads/{lead}?tab=work', target: 'tab-body', title: 'Tasks', body: 'Break the work down: “get CA turnover certificate”, “ask partner for experience letter”. Give each task an owner and due date; finishing one needs a short note. Your open tasks are also under Tasks in the menu.' },
-      { href: '/tracker', target: 'nav-tracker', title: 'Lead Tracker', body: 'The BD workbook as a board: drag a card from Lead Identified to Won, filter by category, owner, size or geography, and switch to Table view for the spreadsheet layout.' },
+      { href: '/work', target: 'nav-work', title: 'Work, as a list or a board', body: 'Every work item in one list, with filters for type, owner and open / closed. Press Board to see the same items as cards by stage (this replaces the old Lead Tracker).' },
       { href: '/followups', target: 'bell', title: 'Keep your follow-ups clear', body: 'Each morning, open My follow-ups and work down the Overdue and Today groups. Input requests and @mentions for you are listed first.' },
       DONE('You can replay this tour, or read the outline of every role’s tour, from Help. Questions about permissions go to your admin.')
     ]
@@ -81,13 +81,12 @@ export const TOURS: Record<TourKey, Tour> = {
       { href: '/', target: 'focus', title: 'Your Home', body: 'See decisions waiting, unassigned work, amendments and questions that need your input.' },
       ...nav.slice(0, 3),
       ...newOpps,
-      { href: '/review', target: 'nav-review', title: 'Review queue', body: 'Everything that needs a person before an opportunity can move on: decisions waiting for approval, deadline amendments to verify, eligibility to review, missing documents, unverified leads and duplicates. Filter by owner; each row opens the right place.' },
+      { href: '/team', target: 'nav-team', title: 'Team', body: 'One row per person you look after: last seen, how many new opportunities they checked, what they are working on, what is overdue and what is waiting on them. Click a person to open their items.' },
       { href: '/leads/{lead}', target: 'owner-card', title: 'Assign and reassign', body: 'Give an unassigned opportunity an owner. Moving work from one person to another depends on your role’s permissions (Settings → Roles & permissions).' },
       ...opportunity.slice(2),
       { href: '/leads/{lead}?tab=source', target: 'tab-body', title: 'Verify deadline changes', body: 'A corrigendum or amendment is recorded with its source. It never moves the active deadline until someone with “verify amendments” checks it here or in the Review queue.' },
-      { href: '/tasks', target: 'nav-tasks', title: 'Tasks across the team', body: 'See and assign tasks for any opportunity; filter to overdue ones.' },
-      { href: '/reports', target: 'nav-reports', title: 'Reports', body: 'Pipeline by stage and category, conversion, proposals by person, No-go reasons and workload. Every page can be exported to Excel or printed.' },
-      DONE('The BD Executive tour on the Help page shows the same screens from your team’s side.')
+      { href: '/insights', target: 'nav-insights', title: 'Insights', body: 'Pick a period. See what came in from the crawler, what was checked and added to work, the results (Go, submitted, won), how long each step usually takes against its target, and what is stuck now.' },
+            DONE('The BD Executive tour on the Help page shows the same screens from your team’s side.')
     ]
   },
   leadership: {
@@ -97,12 +96,11 @@ export const TOURS: Record<TourKey, Tour> = {
       WELCOME('This walkthrough is for leadership: what needs your decision, how to approve, and where to see the whole pipeline. About six minutes.'),
       { href: '/', target: 'focus', title: 'Decisions waiting', body: 'Open a recommendation and review the Go / No-go decision. Items closing soon appear on the same page.' },
       { href: '/', target: 'awaiting', title: 'Questions for you', body: 'When the team asks for your view, it appears here. Answer in one click with a short note — it is advice, the Go / No-go stays a separate approval.' },
-      { href: '/review', target: 'nav-review', title: 'Approvals', body: 'The Review queue’s “Waiting on approval” tab lists every Go / No-go recommendation. Open one, read the reason and the eligibility summary, then approve or return it with a question.' },
+      { href: '/insights', target: 'nav-insights', title: 'Approvals and stuck items', body: 'Insights lists items waiting for approval under “Stuck now”, attributed to Approvers. Open one, read the reason, then approve or return it with a question on the item page.' },
       { href: '/leads/{lead}?tab=decision', target: 'tab-body', title: 'Approve or return', body: 'On the Go / No-go tab you see who recommended what and why. Approve, or return it with the one thing you need answered.' },
       { href: '/leads/{lead}?tab=overview', target: 'chat', title: 'Chat', body: 'Ask the owner directly on the opportunity instead of WhatsApp: @mention them. The conversation stays with the record.' },
       { href: '/leads/{lead}?tab=work', target: 'files', title: 'Restricted files', body: 'Your role can see restricted files (financial, banking, personal). Others do not even see that they exist.' },
-      { href: '/reports', target: 'nav-reports', title: 'Reports', body: 'Pipeline health, conversion, proposals by person, No-go reasons and workload, for any period. Export or print from the top right.' },
-      { href: '/tracker', target: 'nav-tracker', title: 'Lead Tracker', body: 'The board view of the whole pipeline with counts and ₹ value by status.' },
+            { href: '/team', target: 'nav-team', title: 'Team', body: 'Who is working on what, for everyone in your scope. Click a person, then an item, to read its whole discussion.' },
       ...nav.slice(3),
       DONE('The Help page has every role’s tour if you want to see what your team sees.')
     ]
@@ -112,7 +110,7 @@ export const TOURS: Record<TourKey, Tour> = {
     summary: 'Approve who can sign in, set roles, tune permissions, import data, connect integrations, and look after tokens.',
     steps: [
       WELCOME('This walkthrough is for admins: who can sign in, what each role may do, imports and integrations. About six minutes.'),
-      { href: '/team', target: 'nav-team', title: 'Users & access', body: 'Add an email or a whole company domain (e.g. @neurosynaptic.com) to the access list so people can sign in. Then set each person’s organisation role (CEO, CTO, VP, GM, BD Executive) and who is an admin.' },
+      { href: '/settings/access', target: 'nav-admin', title: 'Users & access', body: 'Add an email or a whole company domain (e.g. @neurosynaptic.com) to the access list so people can sign in. Then set each person’s organisation role (CEO, CTO, VP, GM, BD Executive) and who is an admin.' },
       { href: '/settings/permissions', target: 'nav-settings', title: 'Roles & permissions', body: 'A grid of what each role may do: read, create, edit, assign, approve, export, administer. Each cell is Proposed, Open question or Confirmed. The database enforces this grid, not just the screens. API tokens never exceed it.' },
       { href: '/settings/import', target: 'nav-settings', title: 'Imports', body: 'Upload an Excel sheet or a JSON lead file from the crawler. Duplicates are matched and updated, never doubled; new leads go to New Opportunities.' },
       { href: '/settings/integrations', target: 'nav-settings', title: 'Integrations', body: 'Google Drive folders per opportunity and the integration log. Nothing posts or sends without being switched on here.' },
